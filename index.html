@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mpox Misinformation Reviewer</title>
+<meta name="claude:search" content="A first-person graduate data-visualization research story about four AI agents that check 378 mpox tweets from 2024 against dated CDC and WHO guidance, compared with hand-coded labels and a text classifier. Full-screen sections with a deep-blue opening; eleven numbered sections build from the question and method to a word-pattern classifier yardstick, then an interactive figure lets readers step through the 378 tweets as squares, from hand labels to agent verdicts, inspect any tweet, or read the numbers as a table. Charts for the pipeline, precision, confidence intervals and verdicts by label, plus disagreement cards, limitations and references.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a graduate research report, newspaper graphics-desk standard, readable by non-specialists
+   IDEA a review ledger: every tweet is one square that the reader can sort, recolour and open
+   PICTURE Figure 3, all 378 tweets as squares, stepped by the reader from hand labels to agent verdicts, each square inspectable
+   COLOUR stage navy #0a2540 for the opening and Figure 3, white below; data colours carry meaning only
+   TYPE Hanken Grotesk: 300 for display numerals and the headline, 400-700 for text
+   LAYOUT each section about one screen; laptop text beside figure, phone stacked with the figure first
+
+   DESIGN TOKENS
+   Colour, semantic: --surface --surface-2 --ink --ink-2 --rule --accent; --stage* for the navy band
+   Data: --d-false --d-cons --d-cant (solid marks) and --d-none (outlined mark) for agent verdicts; my labels reuse
+         --d-false (misinformation), --d-cons (safe), --d-none (set aside). --t-* are text-safe versions (>= 4.5:1).
+   Contrast (WCAG 2.2): body text >= 6.9:1, muted text >= 6.3:1, every mark >= 3:1 on its surface, numbers inside bars are navy (>= 4.8:1); "no claim" and
+         "set aside" are outlined so they never rely on hue alone.
+   Type scale: 13 caption / 15 small / 17 body / 20 lead / h2 clamp(26-38) / h1 clamp(34-56) / numerals 300 weight
+   Space: 4 8 12 16 24 32 48 64 96 (--s1..--s9)   Radius: 6 / 12   Focus: 2px accent ring, 2px offset
+   Motion: 160 / 400 / 900 ms, ease cubic-bezier(.2,.7,.2,1); decorative motion only, off under reduced motion */
+:root{color-scheme:light dark;
+--surface:light-dark(#ffffff,#0f1419);--surface-2:light-dark(#f2f5f8,#161e27);--ink:light-dark(#0d1b2a,#e8edf2);--ink-2:light-dark(#4f5b69,#a3b2c2);
+--rule:light-dark(#dde3ea,#2a3542);--accent:light-dark(#0b5cad,#8fd3ff);
+--d-false:light-dark(#e2621f,#f07a3a);--d-cons:light-dark(#3787e6,#4ea3f2);--d-cant:light-dark(#8a939c,#8592a0);--d-none:light-dark(#7d8792,#7f8c99);--d-pass:light-dark(#2c9656,#52c77f);
+--t-false:light-dark(#b24a17,#f39260);--t-cons:light-dark(#1a64b8,#7dbcf6);--t-cant:light-dark(#5f6871,#a9b4bf);--t-pass:light-dark(#17703d,#6fd396);
+--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--s8:64px;--s9:96px;
+--r1:6px;--r2:12px;--ease:cubic-bezier(.2,.7,.2,1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+.stage{--surface:#0a2540;--surface-2:#0e2d4f;--ink:#ffffff;--ink-2:#b4c8de;--rule:#26466f;--accent:#8fd3ff;
+--d-false:#f07a3a;--d-cons:#5aaef5;--d-cant:#9aabbf;--d-none:#7d94b3;--t-false:#f5a072;--t-cons:#8cc6f8;--t-cant:#c3cfdc;background:#0a2540;color:#fff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--surface);color:var(--ink);font:17px/1.6 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.skip{position:absolute;left:var(--s4);top:-60px;background:#fff;color:#0a2540;padding:var(--s2) var(--s4);border-radius:var(--r1);z-index:30;font-weight:600}
+.skip:focus{top:var(--s2)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sec{min-height:min(100svh,1000px);display:flex;flex-direction:column;justify-content:center;padding:clamp(40px,7vh,96px) max(5vw,16px);border-top:1px solid var(--rule)}
+.sec.alt{background:var(--surface-2)}
+.stage.sec{border-top:0}
+.in{max-width:1200px;margin:0 auto;width:100%}
+h1{font-weight:300;font-size:clamp(32px,3.9vw,52px);line-height:1.06;letter-spacing:-.02em;margin:0 0 var(--s4)}
+h1 b{font-weight:600}
+h2{font-size:clamp(26px,2.8vw,38px);line-height:1.14;letter-spacing:-.015em;font-weight:600;margin:0 0 var(--s4);max-width:24ch}
+h3{font-size:17px;font-weight:600;margin:var(--s5) 0 var(--s2)}
+p{margin:0 0 var(--s3);max-width:62ch}
+.k{font-size:15px;font-weight:600;color:var(--accent);margin:0 0 var(--s2)}
+.lead{font-size:20px;color:var(--ink-2)}
+.small{font-size:15px;color:var(--ink-2)}
+.cap{font-size:13px;color:var(--ink-2);line-height:1.5;margin-top:var(--s3);max-width:70ch}.cap b{color:var(--ink);font-weight:600}
+.row{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,5vw,80px);align-items:center}
+.row.flip{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+@media(max-width:900px){.row,.row.flip{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--rule);border-radius:var(--r2);padding:clamp(16px,2.4vw,28px)}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:var(--s2);vertical-align:-1px}
+.sw.o{background:transparent!important;box-shadow:inset 0 0 0 2px var(--d-none)}
+.legend{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s5);font-size:15px;color:var(--ink-2);margin-top:var(--s3)}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 var(--s4);border-radius:var(--r1);border:1px solid var(--rule);background:transparent;color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--accent)}.btn.pri{background:var(--accent);border-color:var(--accent);color:#0a2540}
+.btn:disabled{opacity:.45;cursor:default}
+.linkbtn{font:inherit;font-size:15px;font-weight:600;background:none;border:0;color:var(--accent);cursor:pointer;padding:var(--s2) 0;min-height:44px;text-decoration:underline;text-underline-offset:3px}
+/* side navigation */
+.prog{position:fixed;top:0;left:0;height:3px;width:100%;background:#8fd3ff;transform-origin:0 50%;transform:scaleX(0);z-index:20}
+.dnav{position:fixed;right:14px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;z-index:15}
+.dnav a{position:relative;display:flex;align-items:center;justify-content:center;width:32px;height:32px}
+.dnav a i{width:9px;height:9px;border-radius:50%;background:#8a939c;box-shadow:0 0 0 2px var(--surface);transition:transform 160ms}
+.dnav a span{position:absolute;right:36px;font-size:13px;white-space:nowrap;background:#0a2540;color:#fff;padding:3px 8px;border-radius:4px;opacity:0;pointer-events:none}
+.dnav a:hover span,.dnav a:focus-visible span{opacity:1}
+.dnav a[aria-current=location] i{background:#0b8fd9;transform:scale(1.5)}
+@media(max-width:1100px){.dnav{display:none}}
+/* opening */
+.topnav{display:flex;justify-content:space-between;align-items:center;gap:0 var(--s5);flex-wrap:wrap;border-bottom:1px solid var(--rule);margin-bottom:clamp(20px,4.5vh,64px)}
+.topnav b{font-weight:600}.topnav ul{display:flex;gap:0 var(--s5);flex-wrap:wrap;list-style:none;margin:0;padding:0}
+.topnav a{text-decoration:none;min-height:48px;display:inline-flex;align-items:center;font-size:15px}
+.hero{justify-content:flex-start;padding-top:var(--s2)}
+.top{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--s6) var(--s8);align-items:end}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--s6);margin:0}
+.kpis div{border-top:1px solid var(--rule);padding:var(--s3) 0 var(--s4)}
+.kpis dt{font-weight:300;font-size:clamp(36px,3.6vw,48px);line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpis dd{margin:var(--s2) 0 0;font-size:15px;color:var(--ink-2);line-height:1.4}
+.code{margin-top:clamp(20px,4.5vh,64px)}
+.ticks{display:flex;gap:1px;height:clamp(56px,9vh,112px);align-items:flex-end}
+.ticks i{flex:1;height:100%;border-radius:1px;transform-origin:50% 100%}
+.ticks i.o{background:transparent!important;box-shadow:inset 0 0 0 1px var(--d-none)}
+.tlab{display:flex;margin-top:var(--s2);font-size:15px;color:var(--ink-2);gap:2px}
+.tlab div{overflow:hidden;white-space:nowrap}.tlab b{display:block;color:var(--ink);font-weight:300;font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}
+@media(max-width:900px){.top{grid-template-columns:1fr}.ticks{gap:0}}
+@media(max-width:900px){.tlab{flex-wrap:wrap;gap:var(--s2) var(--s5)}.tlab div{flex:none!important;display:flex;align-items:baseline;gap:var(--s2)}.tlab b{font-size:22px}}
+/* abstract */
+.abs{font-size:19px;line-height:1.65;max-width:64ch}
+ol.rq{list-style:none;padding:0;margin:0;counter-reset:r}
+ol.rq li{counter-increment:r;display:grid;grid-template-columns:48px minmax(0,1fr);padding:var(--s3) 0;border-top:1px solid var(--rule)}
+ol.rq li::before{content:"RQ" counter(r);font-weight:700;color:var(--accent);font-size:15px;padding-top:2px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:0 var(--s5);margin:var(--s4) 0 0}
+.facts div{border-top:1px solid var(--rule);padding:var(--s3) 0}.facts dt{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}.facts dd{margin:0;font-size:15px;color:var(--ink-2)}
+/* Figure 1 */
+.f2{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:clamp(28px,5vw,72px);align-items:start}
+@media(max-width:900px){
+ /* phones and tablets: heading, step tabs, then the figure directly under them, then the step text */
+ .f2{grid-template-columns:1fr;gap:0}.f2>div,.f2 .fig{display:contents}
+ .f2 .k,.f2 h2{order:1}.tabs{order:2}.wwrap{order:3;margin-top:var(--s2)}#wleg{order:4}.tp{order:5;margin-top:var(--s5);min-height:0}.pn{order:6}.hint{order:7;margin-top:var(--s5)}.insp{order:8}#xbtn{order:9;justify-self:start}#xt{order:10}}
+.tabs{display:grid;gap:var(--s1);margin:var(--s5) 0 var(--s4)}
+.tab{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:center;gap:var(--s3);text-align:left;font:inherit;font-size:16px;font-weight:600;color:var(--ink-2);background:transparent;border:1px solid transparent;border-radius:var(--r1);padding:var(--s2) var(--s3);min-height:48px;cursor:pointer}
+.tab .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--rule);font-size:14px;color:var(--ink-2)}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected=true]{color:var(--ink);background:var(--surface-2);border-color:var(--rule)}
+.tab[aria-selected=true] .n{background:var(--accent);border-color:var(--accent);color:#0a2540}
+@media(max-width:900px){.tabs{grid-template-columns:repeat(4,minmax(0,1fr));margin:var(--s4) 0}.tab{grid-template-columns:1fr;justify-items:center;text-align:center;font-size:13px;padding:var(--s2) var(--s1)}}
+.tp{min-height:9.5em}.tp h3{font-size:20px;margin:0 0 var(--s2)}.tp p{color:var(--ink-2)}.tp p b{color:var(--ink)}
+.pn{display:flex;gap:var(--s3);flex-wrap:wrap;margin-top:var(--s3)}
+.wwrap{position:relative}
+.wbox{position:relative;border-radius:var(--r1);transition:height 900ms var(--ease);touch-action:manipulation}
+.wbox:focus-visible{outline-offset:6px}
+.wbox i{position:absolute;left:0;top:0;width:var(--sq,12px);height:var(--sq,12px);border-radius:2px;background:#5b7aa3;cursor:pointer;transition:transform 900ms var(--ease),background-color 400ms,box-shadow 400ms}
+.wbox i.o{background:transparent;box-shadow:inset 0 0 0 2px var(--d-none)}
+.wbox i[aria-selected=true]{outline:2px solid #fff;outline-offset:2px;z-index:2}
+.glab{position:absolute;left:0;top:0;opacity:0;white-space:nowrap;transition:opacity 400ms,transform 900ms var(--ease);pointer-events:none}
+.glab b{display:block;font-weight:300;font-size:30px;line-height:1;font-variant-numeric:tabular-nums}.glab span{display:block;font-size:13px;line-height:1.25;color:var(--ink-2);margin-top:2px}
+.wbox.stk .glab span{display:inline}
+.wbox.grp .glab{opacity:1}
+.wbox.stk .glab{display:flex;gap:var(--s2);align-items:baseline}.wbox.stk .glab b{font-size:22px}
+.insp{margin-top:var(--s4);border-top:1px solid var(--rule);padding-top:var(--s3);min-height:7.5em;font-size:15px}
+.insp .m{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s4);color:var(--ink-2);font-size:13px;margin-bottom:var(--s1)}
+.insp q{display:block;font-size:16px;color:var(--ink);quotes:"“" "”"}
+.insp .c{color:var(--ink-2);margin-top:var(--s1)}
+.xt{margin-top:var(--s3)}
+.xt table{font-size:15px}.xt td,.xt th{padding:var(--s2) var(--s3) var(--s2) 0}
+.hint{font-size:13px;color:var(--ink-2);margin:var(--s2) 0 0}
+/* figures */
+.route{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));list-style:none;margin:0;padding:0}
+.stn{position:relative;padding:36px var(--s3) 0 0}
+.stn::before{content:"";position:absolute;top:9px;left:0;right:0;height:4px;background:var(--ink)}
+.stn:last-child::before{right:auto;width:20px}
+.stn::after{content:"";position:absolute;top:0;left:0;width:22px;height:22px;border-radius:50%;background:var(--surface);border:4px solid var(--ink)}
+.stn.h::after{border-color:var(--accent)}
+.stn b{display:block;font-size:16px}.stn .d{font-size:15px;color:var(--ink-2);line-height:1.4;margin:var(--s1) 0 var(--s2)}
+.stn .o{font-size:15px;line-height:1.7;font-variant-numeric:tabular-nums}
+@media(max-width:760px){.route{grid-template-columns:1fr}.stn{padding:0 0 var(--s5) 40px}.stn::before{top:0;bottom:0;left:9px;right:auto;width:4px;height:auto}.stn:last-child::before{display:none}}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:var(--s2) var(--s4) var(--s2) 0;border-bottom:1px solid var(--rule);vertical-align:top}
+thead th{font-size:13px;font-weight:600;color:var(--ink-2);border-bottom:1px solid var(--ink)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+.v-false{color:var(--t-false);font-weight:600}.v-cons{color:var(--t-cons);font-weight:600}.v-cant{color:var(--t-cant);font-weight:600}.ok{color:var(--t-pass);font-weight:600}
+@media(max-width:640px){.stack thead{display:none}.stack tr{display:grid;padding:var(--s3) 0;border-bottom:1px solid var(--rule)}.stack td{border:0;padding:3px 0}.stack td[data-l]::before{content:attr(data-l)": ";color:var(--ink-2);font-size:13px}}
+.ratio{display:grid;grid-template-columns:150px minmax(0,1fr);gap:var(--s4);align-items:start;padding:var(--s4) 0;border-top:1px solid var(--rule)}
+.ratio .lab b{display:block;font-weight:300;font-size:38px;line-height:1;font-variant-numeric:tabular-nums}.ratio .lab span{font-size:15px;color:var(--ink-2)}
+.dots{display:flex;flex-wrap:wrap;gap:3px}
+.dots i{width:13px;height:13px;border-radius:50%;background:var(--d-false)}.dots i.x{background:transparent;box-shadow:inset 0 0 0 2px var(--d-cons)}
+@media(max-width:560px){.ratio{grid-template-columns:1fr;gap:var(--s2)}.dots i{width:11px;height:11px}}
+.ci{display:grid;gap:var(--s4);list-style:none;margin:0;padding:0}
+.cirow .lab{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 var(--s3);font-size:15px}.cirow .lab b{font-variant-numeric:tabular-nums}
+.track{position:relative;height:26px;border-bottom:1px solid var(--rule)}
+.track .w{position:absolute;top:12px;height:2px;background:var(--ink)}
+.track .d{position:absolute;top:6px;width:14px;height:14px;border-radius:50%;margin-left:-7px;background:var(--ink);border:2px solid var(--surface)}
+.track .d.ag{background:var(--accent)}
+.axis{position:relative;height:22px;font-size:13px;color:var(--ink-2)}.axis span{position:absolute;transform:translateX(-50%);top:4px}
+.sb{display:grid;grid-template-columns:170px minmax(0,1fr);gap:var(--s4);align-items:center;margin:var(--s4) 0}
+.sb .t{font-weight:600;font-size:15px}.sb .t span{display:block;font-weight:400;color:var(--ink-2);font-size:13px}
+.bar{display:flex;gap:2px;height:38px}
+.seg{border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#0a1626;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums;transform-origin:0 50%}
+.seg.o{background:transparent!important;box-shadow:inset 0 0 0 2px var(--d-none);color:var(--ink)}
+@media(max-width:560px){.sb{grid-template-columns:1fr;gap:var(--s1)}}
+.dis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4);list-style:none;margin:0;padding:0}
+.dc{background:var(--surface);border:1px solid var(--rule);border-radius:var(--r2);padding:var(--s3) var(--s4);display:grid;gap:6px;align-content:start}
+.dc h3{margin:0;font-size:16px}.dc q{color:var(--ink-2);font-size:15px;quotes:"“" "”"}.dc .lb{display:flex;flex-wrap:wrap;gap:2px var(--s4);font-size:15px}.dc p{font-size:15px;margin:0}
+@media(max-width:760px){.dis{grid-template-columns:1fr}}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,5vw,80px)}
+@media(max-width:800px){.cols{grid-template-columns:1fr}}
+ul.lim{padding-left:20px;margin:0}ul.lim li{margin:0 0 var(--s3)}
+ol.refs{padding-left:22px;margin:0;font-size:15px}ol.refs li{margin:0 0 var(--s2)}
+footer{margin-top:var(--s7);padding-top:var(--s4);font-size:13px;color:var(--ink-2);border-top:1px solid var(--rule)}
+@media(prefers-reduced-motion:reduce){.wbox,.wbox i,.glab,.dnav a i{transition:none}}
+@media(forced-colors:active){.wbox i,.ticks i,.seg,.dots i,.sw{forced-color-adjust:none}}
+.wd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s5)}
+.wd h3{font-size:15px;margin:0 0 var(--s2)}
+.wd ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.wd li{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:var(--s2);align-items:center;font-size:15px}
+.wd li span:first-child{font-weight:600}
+.wd li i{display:block;height:14px;border-radius:0 3px 3px 0}
+.wd li b{font-weight:400;color:var(--ink-2);font-variant-numeric:tabular-nums;text-align:right;font-size:13px}
+@media(max-width:560px){.wd{grid-template-columns:1fr}}
+.cnt{font-size:13px;color:var(--ink-2)}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the report</a>
+<div class="prog" id="prog" aria-hidden="true"></div>
+<nav class="dnav" id="dnav" aria-label="Sections of this page"></nav>
+
+<header class="sec stage hero" id="s0" data-t="Overview"><div class="in">
+<nav class="topnav" aria-label="Site"><b>Mpox Misinformation Reviewer</b><ul><li><a href="report.html">Full report</a></li><li><a href="report.html#methods">Methods</a></li><li><a href="report.html#browse">Browse all tweets</a></li></ul></nav>
+<div class="top">
+<div>
+<h1>My AI agents' "false" flags matched my hand labels 25 times in 27, <b>but they ruled on fewer than a third of the tweets</b></h1>
+<p class="lead">For a graduate course on agentic coding, I built four AI agents that check mpox tweets against CDC and WHO guidance. I then compared their verdicts with my own hand coding of 378 tweets posted between August and November 2024.</p>
+</div>
+<dl class="kpis">
+<div><dt>93%</dt><dd>of the agents' "false" verdicts matched my label (25 of 27). The comparison classifier scored 81% on the same tweets.</dd></div>
+<div><dt>31%</dt><dd>of the 327 tweets I could score got a firm verdict from the agents (102 tweets)</dd></div>
+<div><dt>p = 0.66</dt><dd>Overall agreement with my labels was 78% for the agents and 81% for the classifier, a gap within chance</dd></div>
+<div><dt>467/467</dt><dd>quotes the agents cited appear word for word in their source, checked by a script</dd></div>
+</dl>
+</div>
+<figure class="code" style="margin-left:0;margin-right:0">
+<div class="ticks" id="ticks" role="img" aria-label="All 378 tweets as thin lines, grouped by agent verdict: 31 false, 83 consistent with guidance, 110 can't tell, 154 no medical claim."></div>
+<div class="tlab" id="tlab" aria-hidden="true"></div>
+<figcaption class="cap" style="color:var(--ink-2)">Each line is one tweet, grouped by the agents' verdict. Figure 3 lets you step through how they got there.</figcaption>
+</figure>
+</div></header>
+
+<main id="main">
+<section class="sec" id="s1" data-t="1 · The question" aria-labelledby="h1q"><div class="in row flip">
+<div>
+<p class="k">1 · The question</p>
+<h2 id="h1q">I wanted to know whether AI agents could reproduce my coding and show their evidence</h2>
+<p>In an earlier project I read 378 tweets about mpox and gave each one a code. I coded <span data-f="safe"></span> as safe, <span data-f="harmful"></span> as harmful and <span data-f="potentially misleading"></span> as potentially misleading. I set the other <span id="nset"></span> aside: <span id="setwhy"></span>.</p>
+<p>That leaves 327 tweets I can score against. The 125 harmful or potentially misleading tweets count as misinformation, and the 202 safe tweets count as safe.</p>
+<p>My codes record my judgment but not my reasons, so nobody can check them. For this study I built a pipeline of four AI agents that rule on each tweet by quoting official guidance. I compared their verdicts with my labels and with a conventional text classifier.</p>
+</div>
+<div>
+<h3 style="margin-top:0">My three research questions</h3>
+<ol class="rq">
+<li>How often do the agents' verdicts match my labels, and do they do better than a classifier trained on those labels?</li>
+<li>How many tweets can the agents rule on, and why do they stop on the rest?</li>
+<li>When the agents and I disagree, what explains it?</li>
+</ol>
+<dl class="facts">
+<div><dt>378</dt><dd>tweets, 327 I could score</dd></div>
+<div><dt>400</dt><dd>passages from 15 CDC and WHO documents</dd></div>
+<div><dt>21</dt><dd>agent runs across 4 roles</dd></div>
+<div><dt>102</dt><dd>firm verdicts to compare</dd></div>
+</dl>
+</div>
+</div></section>
+
+<section class="sec alt" id="s2" data-t="2 · The method" aria-labelledby="h2m"><div class="in">
+<div class="row" style="margin-bottom:var(--s6);align-items:start">
+<div><p class="k">2 · The method</p><h2 id="h2m">Four agents review each tweet in turn, and every unclear case comes back to me</h2></div>
+<div><p>Each agent is a Claude Sonnet model running in Claude Code, with one written role and a fixed output format. The agents received the tweets without my labels and were told not to open any labeled file.</p>
+<p>The agents could cite only my evidence library: 400 passages from nine CDC pages archived in September 2024 and six WHO documents. Five of the WHO documents date from August to October 2024, and the sixth is the 2022 notice that renamed monkeypox to mpox.</p></div>
+</div>
+<figure class="panel" style="margin:0"><ol class="route" id="route"></ol>
+<figcaption class="cap"><b>Figure 1.</b> Tweets at each stage, out of 378. Before the audit, a script checked every quote against the passage it came from.</figcaption></figure>
+</div></section>
+
+<section class="sec" id="s3" data-t="3 · One tweet" aria-labelledby="h3e"><div class="in row">
+<div>
+<p class="k">3 · One tweet, start to finish</p>
+<h2 id="h3e">Every verdict carries a record that anyone can check</h2>
+<p>Here is a tweet I had coded harmful, with each agent's actual output. The agents stored this record (claim, quotes, verdict and audit) for every tweet that reached each stage.</p>
+<p class="small">The full report opens this record for any of the 378 tweets. Codes such as who_factsheet_2024#005 are passage IDs in my evidence library.</p>
+</div>
+<figure class="panel" style="margin:0"><div class="scroll"><table id="walk"><caption class="vh">Agent outputs for one tweet</caption><thead><tr><th scope="col" style="width:110px">Stage</th><th scope="col">Recorded output</th></tr></thead><tbody></tbody></table></div>
+<figcaption class="cap"><b>Table 1.</b> The agents' outputs for one tweet, unedited except that the link is removed.</figcaption></figure>
+</div></section>
+
+<section class="sec alt" id="s4" data-t="4 · The yardstick" aria-labelledby="h4y"><div class="in row">
+<div>
+<p class="k">4 · The yardstick</p>
+<h2 id="h4y">To judge the agents fairly, I trained a simple classifier on my own labels</h2>
+<p>A score of 25 out of 27 means little without a comparison. For that comparison I used a conventional text classifier, a standard way of sorting text into categories, which works in two steps. First, TF-IDF turns each tweet into numbers: one score for every word, word pair and short letter sequence. A term scores higher when it is frequent in that tweet but rare across all the tweets. Second, logistic regression learns a weight for each score from my labels and adds them up to predict "misinformation" or "safe."</p>
+<p>The classifier never reads a CDC or WHO document. It learns only which words tend to appear in tweets I coded each way, so it tests whether the agents' evidence adds anything over word patterns.</p>
+<p class="small">I tested it with five-fold cross-validation: I split the 327 tweets into five groups, trained on four and predicted the fifth, so every tweet was predicted by a model that had not seen it. Over ten repetitions it was right <span id="bacc"></span> of the time. Always guessing "safe" would be right <span id="bmaj"></span> of the time.</p>
+</div>
+<figure class="panel" style="margin:0"><div class="wd" id="words"></div>
+<figcaption class="cap"><b>Figure 2.</b> The words with the largest weights in the classifier fitted to all 327 tweets. "Monkeypox" pushes toward misinformation and "mpox" toward safe. WHO recommended the name mpox in November 2022, so part of what the classifier learned may be which name a writer uses. Letter sequences and leftovers from removed links are not shown. "who" covers both the WHO and the pronoun, because the text was lowercased.</figcaption></figure>
+</div></section>
+
+<section class="sec stage" id="s5" data-t="5 · The results" aria-labelledby="h5f"><div class="in f2">
+<div>
+<p class="k">5 · The results at a glance · Figure 3</p>
+<h2 id="h5f">From my labels to the agents' verdicts, one tweet at a time</h2>
+<div class="tabs" role="tablist" aria-label="Steps of Figure 3" id="tabs">
+<button class="tab" role="tab" id="tab0" aria-controls="tp" aria-selected="true"><span class="n">1</span>All tweets</button>
+<button class="tab" role="tab" id="tab1" aria-controls="tp" aria-selected="false" tabindex="-1"><span class="n">2</span>My labels</button>
+<button class="tab" role="tab" id="tab2" aria-controls="tp" aria-selected="false" tabindex="-1"><span class="n">3</span>Agents' verdicts</button>
+<button class="tab" role="tab" id="tab3" aria-controls="tp" aria-selected="false" tabindex="-1"><span class="n">4</span>Agreement</button>
+</div>
+<div class="tp" id="tp" role="tabpanel" aria-labelledby="tab0" aria-live="polite"></div>
+<div class="pn"><button class="btn" id="prev">Previous</button><button class="btn pri" id="next">Next step</button></div>
+</div>
+<div class="fig">
+<div class="wwrap">
+<div class="wbox" id="wbox" role="listbox" tabindex="0" aria-label="378 tweets. Use the arrow keys to move between tweets; details appear below the figure." aria-describedby="hint"></div>
+</div>
+<div class="legend" id="wleg"></div>
+<p class="hint" id="hint">Hover over or tap a square to read that tweet, or focus the figure and use the arrow keys.</p>
+<div class="insp" id="insp" aria-live="polite"></div>
+<button class="linkbtn" id="xbtn" aria-expanded="false" aria-controls="xt">Show these numbers as a table</button>
+<div class="xt scroll" id="xt" hidden></div>
+</div>
+</div></section>
+
+<section class="sec alt" id="s6" data-t="6 · Precision" aria-labelledby="h6p"><div class="in row">
+<div>
+<p class="k">6 · Precision · RQ1</p>
+<h2 id="h6p">When the agents called a tweet false, I had almost always coded it misinformation</h2>
+<p>Precision counts how many of a system's misinformation flags I agreed with. Among the tweets I could score, the agents flagged 27 and I agreed with 25, or 93%. On the same 102 tweets the classifier flagged 42 and I agreed with 34, or 81%. Across all 327 tweets the classifier's precision falls to 70% (88 of 126).</p>
+<p class="small">Recall, the share of real misinformation a system catches, runs the other way. Of the 45 misinformation tweets among those 102, the classifier caught 34 and the agents 25. The agents' "consistent with guidance" verdicts were also less reliable than their "false" ones. <span id="consmis"></span> Section 9 shows how that happens.</p>
+</div>
+<figure class="panel" style="margin:0">
+<div id="prec"></div>
+<div class="legend"><span><span class="sw" style="background:var(--d-false);border-radius:50%"></span>I coded it misinformation</span><span><span class="sw" style="box-shadow:inset 0 0 0 2px var(--d-cons);border-radius:50%"></span>I coded it safe</span></div>
+<figcaption class="cap"><b>Figure 4.</b> Every tweet each system flagged as misinformation, one dot per tweet.</figcaption>
+</figure>
+</div></section>
+
+<section class="sec" id="s7" data-t="7 · Agreement" aria-labelledby="h7a"><div class="in row">
+<div>
+<p class="k">7 · Overall agreement · RQ1</p>
+<h2 id="h7a">Overall, the agents agreed with my labels no more often than the classifier</h2>
+<p>Agreement is the share of tweets where a system's verdict matches my label, counting "false" as misinformation and "consistent with guidance" as safe. On the 102 tweets with a firm agent verdict, the agents matched me 78% of the time and the classifier 81%.</p>
+<p class="small">To see how far these numbers could move by chance, I resampled the 102 tweets 2,000 times. Each bar spans the middle 95% of the results. I also ran McNemar's test, which looks only at tweets where exactly one system was right. The agents won 9 of those and the classifier 12. If the two were equally accurate, a split at least this uneven would occur by chance 66% of the time.</p>
+</div>
+<figure class="panel" style="margin:0"><ul class="ci" id="ci"></ul><div class="axis" id="axis" aria-hidden="true"></div><figcaption class="cap" id="cicap"></figcaption></figure>
+</div></section>
+
+<section class="sec alt" id="s8" data-t="8 · Why so few" aria-labelledby="h8s"><div class="in row">
+<div>
+<p class="k">8 · Why so few verdicts · RQ2</p>
+<h2 id="h8s">Almost half the tweets I coded harmful contain no medical claim the agents could check</h2>
+<p>The agents test medical claims only, while my coding judged harm more broadly. The claim reader found no checkable claim in 41 of my 90 harmful tweets. My most common subcodes among those 41 were "false claims" (14), "vaccine fear mongering" (13) and "anti-LGBTQ+ fear mongering" (10).</p>
+<p>On the safe side the agents mostly stopped at "can't tell." Of the 80 safe tweets in that group, 44 were about outbreak status, such as case counts and news. For 39 of the 80, the evidence finder found no relevant passage in the library.</p>
+</div>
+<figure class="panel" style="margin:0"><div id="fam"></div><div class="legend" id="famkey"></div>
+<figcaption class="cap"><b>Figure 6.</b> Agent verdicts within each of my labels. Numbers are tweet counts.</figcaption></figure>
+</div></section>
+
+<section class="sec" id="s9" data-t="9 · Disagreements" aria-labelledby="h9d"><div class="in">
+<div class="row" style="margin-bottom:var(--s5);align-items:start">
+<div><p class="k">9 · Where the agents and I disagree · RQ3</p><h2 id="h9d">Four kinds of disagreement, each shown with a real tweet</h2></div>
+<div><p>Each card pairs one of my labels with one agent verdict. The count on the card is the number of tweets with that same pairing, counting harmful and potentially misleading together as misinformation. The tweet is one example, and my notes explain what happened in that case.</p></div>
+</div>
+<ul class="dis" id="dis"></ul>
+<p class="cap"><b>Table 2.</b> Example disagreements. Links removed, long tweets shortened.</p>
+</div></section>
+
+<section class="sec alt" id="s10" data-t="10 · What I'd do" aria-labelledby="h10r"><div class="in row flip">
+<figure class="panel" style="margin:0"><div class="scroll"><table class="stack"><caption class="vh">My manual coding compared with the agent pipeline</caption><thead><tr><th scope="col"><span class="vh">Aspect</span></th><th scope="col">My manual coding</th><th scope="col">Agent pipeline</th></tr></thead><tbody>
+<tr><th scope="row">Question asked</th><td data-l="Me">Is the tweet safe, potentially misleading or harmful?</td><td data-l="Agents">Is its medical claim supported by CDC and WHO guidance?</td></tr>
+<tr><th scope="row">Evidence kept</th><td data-l="Me">A code and subcode, with no source</td><td data-l="Agents">Up to three exact quotes with source and date</td></tr>
+<tr><th scope="row">When unsure</th><td data-l="Me">Every tweet still gets a label</td><td data-l="Agents">"Can't tell" sends the tweet to me</td></tr>
+<tr><th scope="row">Coverage</th><td data-l="Me">All 327 scoreable tweets</td><td data-l="Agents">102 firm verdicts (31%)</td></tr>
+<tr><th scope="row">Weak spots</th><td data-l="Me">One coder; I coded a headline safe that the guidance contradicts (Table 2)</td><td data-l="Agents">Harm with no medical claim; satire (8 of 9 satire tweets stopped at step 1); anything in images or links, which the agents never saw</td></tr>
+</tbody></table></div><figcaption class="cap"><b>Table 3.</b> My coding and the agent pipeline compared.</figcaption></figure>
+<div>
+<p class="k">10 · What I would do with it</p>
+<h2 id="h10r">The agents add an evidence trail, while their accuracy matches the classifier's</h2>
+<p id="hyb"></p>
+<p>The agents' advantage is the record behind every verdict: the claim, exact quotes with source and date, and an audit. On new tweets I would run the agents first and then work through their output. The tweets they settled come with evidence I can spot-check. The rest reach me already sorted into "needs review" and "no medical claim," and the second group still needs a person to judge harm.</p>
+<div id="tri"></div><div class="legend" id="trikey"></div>
+<p class="cap"><b>Figure 7.</b> How the 378 tweets would divide between the agents and me.</p>
+</div>
+</div></section>
+
+<section class="sec" id="s11" data-t="11 · Limits" aria-labelledby="h11l"><div class="in">
+<div class="cols">
+<div>
+<p class="k">11 · Limits</p>
+<h2 id="h11l">What this study cannot show</h2>
+<ul class="lim">
+<li>Only 102 tweets received firm verdicts, so the 95% intervals span about 15 points and differences of a few points mean little.</li>
+<li>I am the only coder, so I cannot measure how often a second person would agree with my labels.</li>
+<li>The evidence library stops at October 2024. The agents would need an updated library to judge current tweets.</li>
+<li id="auditlim"></li>
+<li>The agents were told not to open labeled files. That was an instruction, not a technical lock.</li>
+<li>I collected no new tweets. Scoring new data would require new hand labels, and new tweets should come through the official X API.</li>
+</ul>
+</div>
+<div>
+<h2 class="k" style="font-size:15px;max-width:none">References</h2>
+<ol class="refs">
+<li>Edinger, A., et al. (2023). Misinformation and public health messaging in the early stages of the mpox outbreak. <i>JMIR</i>. <a href="https://doi.org/10.2196/43841">doi:10.2196/43841</a></li>
+<li>Yan, X., et al. (2024). Characteristics, influence, prevention, and control measures of the mpox infodemic. <i>JMIR</i>. <a href="https://doi.org/10.2196/54874">doi:10.2196/54874</a></li>
+<li>Wadden, D., et al. (2020). Fact or fiction: Verifying scientific claims. <i>EMNLP</i>. <a href="https://doi.org/10.18653/v1/2020.emnlp-main.609">doi:10.18653/v1/2020.emnlp-main.609</a></li>
+<li>Lewis, P., et al. (2020). Retrieval-augmented generation for knowledge-intensive NLP tasks. <i>NeurIPS</i>. <a href="https://doi.org/10.48550/arXiv.2005.11401">arXiv:2005.11401</a></li>
+</ol>
+<p style="margin-top:var(--s4);font-size:15px">The <a href="report.html">full report</a> has every method step, the agents' exact instructions, all 15 documents, nine references and a case file for each tweet.</p>
+</div>
+</div>
+<footer>I made this for a graduate course on agentic coding in data analysis and visualization, December 2026. Agent verdicts are model judgments, not medical advice. Usernames are hashed and links removed.</footer>
+</div></section>
+</main>
+
+<script src="data.js"></script>
+<script>
+{
+const D = window.DATA, T = D.tweets, R = D.results, B = D.baseline;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const el = id => document.getElementById(id);
+const pct = v => Math.round(100 * v) + '%';
+const cnt = f => T.filter(f).length;
+const N = T.length;
+const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const DEC = ['misinformation', 'not_misinformation', 'uncertain', 'no_claim'];
+const DL = {misinformation:'false', not_misinformation:'consistent with guidance', uncertain:"can't tell", no_claim:'no medical claim'};
+const GD = ['misinformation', 'not_misinformation', 'excluded'];
+const GL = {misinformation:'misinformation', not_misinformation:'safe', excluded:'set aside'};
+const AGM = {misinformation:['--d-false'], not_misinformation:['--d-cons'], uncertain:['--d-cant'], no_claim:['--d-none', 1]};
+const MEM = {misinformation:['--d-false'], not_misinformation:['--d-cons'], excluded:['--d-none', 1]};
+const dCount = k => cnt(t => t.decision === k), gCount = k => cnt(t => t.gold === k);
+const sw = ([v, o], txt) => `<span><span class="sw${o ? ' o' : ''}" style="background:var(${v})"></span>${txt}</span>`;
+const cap1 = s => s[0].toUpperCase() + s.slice(1);
+const clean = s => String(s || '').replace(/\s*\[link\]/g, '').trim();
+const fam = t => t.family === 'not' ? 'not English' : t.family;
+const scored = t => t.gold !== 'excluded';
+
+// section 1 counts, straight from the data
+document.querySelectorAll('[data-f]').forEach(n => n.textContent = cnt(t => t.family === n.dataset.f));
+const SETW = [['unrelated', 'off-topic'], ['not', 'not in English'], ['deleted', 'deleted'], ['missing', 'missing text'], ['crypto', 'crypto spam']];
+el('nset').textContent = gCount('excluded');
+const sp = SETW.map(([k, l]) => [cnt(t => t.family === k), l]).filter(a => a[0]);
+el('setwhy').textContent = sp.map(([n, l], i) => (i === sp.length - 1 ? 'and ' : '') + n + ' ' + l).join(', ');
+
+// opening strip
+const byDec = [...T].sort((a, b) => DEC.indexOf(a.decision) - DEC.indexOf(b.decision));
+el('ticks').innerHTML = byDec.map(t => { const [v, o] = AGM[t.decision]; return `<i${o ? ' class="o"' : ''} style="background:var(${v})"></i>`; }).join('');
+el('tlab').innerHTML = DEC.map(k => `<div style="flex:${dCount(k)} 1 0"><b>${dCount(k)}</b><span>${DL[k]}</span></div>`).join('');
+
+/* ---------- Figure 3: reader-controlled stepper ---------- */
+const fg = T.filter(t => t.decision === 'misinformation');
+const fgMis = fg.filter(t => t.gold === 'misinformation').length, fgScored = fg.filter(scored).length;
+const cs = T.filter(t => t.decision === 'not_misinformation' && scored(t)), csMis = cs.filter(t => t.gold === 'misinformation').length;
+const ncHarm = cnt(t => t.decision === 'no_claim' && t.family === 'harmful');
+const STEPS = [
+  {t:'All 378 tweets', p:`Each square is one tweet, in the order it was posted between 14 August and 13 November 2024. Nothing has been judged yet.`},
+  {t:'My hand labels', p:`Sorted by my label: <b>${gCount('misinformation')}</b> misinformation (harmful or potentially misleading), <b>${gCount('not_misinformation')}</b> safe, and <b>${gCount('excluded')}</b> set aside.`},
+  {t:"The agents' verdicts", p:`Regrouped by what the agents decided. <b>${dCount('misinformation') + dCount('not_misinformation')}</b> tweets got a firm verdict, meaning "false" or "consistent with guidance." <b>${dCount('uncertain')}</b> were "can't tell" and <b>${dCount('no_claim')}</b> had no medical claim to check. These counts include the tweets I set aside.`},
+  {t:'Where the agents and I agree', p:`The same groups, coloured by my labels again. In the "false" group, <b>${fgMis} of the ${fgScored}</b> tweets I could score were ones I had coded misinformation. In the "consistent" group, <b>${csMis} of ${cs.length}</b> were. The "no medical claim" group holds <b>${ncHarm}</b> tweets I coded harmful.`},
+];
+
+const box = el('wbox');
+const ordDate = T.map((t, i) => i).sort((a, b) => (T[a].date < T[b].date ? -1 : T[a].date > T[b].date ? 1 : a - b));
+const ordGold = T.map((t, i) => i).sort((a, b) => GD.indexOf(T[a].gold) - GD.indexOf(T[b].gold) || DEC.indexOf(T[a].decision) - DEC.indexOf(T[b].decision) || a - b);
+const groups = DEC.map(k => T.map((t, i) => i).filter(i => T[i].decision === k).sort((a, b) => GD.indexOf(T[a].gold) - GD.indexOf(T[b].gold) || a - b));
+box.innerHTML = T.map((t, i) => `<i role="option" id="tw${i}" aria-selected="false" aria-label="${esc(`Posted ${t.date}. My label: ${fam(t)}. Agents: ${DL[t.decision]}.`)}"></i>`).join('')
+  + DEC.map(k => `<div class="glab" aria-hidden="true"><b>${dCount(k)}</b><span>${DL[k]}</span></div>`).join('');
+const sq = [...box.querySelectorAll('i')], labs = [...box.querySelectorAll('.glab')];
+let L = null, step = 0, sel = -1;
+function layout() {
+  const W = box.clientWidth; if (!W) return;
+  const mob = W < 640, g = mob ? 2 : 3;
+  const Hmax = Math.max(220, Math.min(innerHeight * (mob ? 0.42 : 0.5), 420));
+  const s = Math.max(7, Math.min(22, Math.floor(Math.sqrt(W * Hmax / (N * 1.7))) - g)), p = s + g;
+  box.style.setProperty('--sq', s + 'px'); box.classList.toggle('stk', mob);
+  const cols = Math.max(10, Math.floor((W + g) / p));
+  const flat = ord => { const P = []; ord.forEach((ti, j) => P[ti] = [(j % cols) * p, Math.floor(j / cols) * p]); return P; };
+  const P0 = flat(ordDate), P1 = flat(ordGold), flatH = Math.ceil(N / cols) * p;
+  const PG = [], lab = []; let grpH = 0;
+  if (!mob) {
+    const GAP = 24, tot = Math.floor((W - GAP * 3 + g) / p);
+    const ck = groups.map(a => Math.max(5, Math.floor(tot * a.length / N)));
+    while (ck.reduce((x, y) => x + y) > tot) ck[ck.indexOf(Math.max(...ck))]--;
+    labs.forEach((n, k) => { n.style.width = (ck[k] * p - g) + 'px'; n.style.whiteSpace = 'normal'; });
+    const LH = Math.max(...labs.map(n => n.offsetHeight)) + 10;
+    let x = 0;
+    groups.forEach((a, k) => { a.forEach((ti, j) => PG[ti] = [x + (j % ck[k]) * p, LH + Math.floor(j / ck[k]) * p]);
+      lab[k] = [x, 0]; grpH = Math.max(grpH, LH + Math.ceil(a.length / ck[k]) * p); x += ck[k] * p + GAP; });
+  } else {
+    labs.forEach(n => { n.style.width = ''; n.style.whiteSpace = ''; });
+    let y = 0;
+    groups.forEach((a, k) => { lab[k] = [0, y]; y += 34; a.forEach((ti, j) => PG[ti] = [(j % cols) * p, y + Math.floor(j / cols) * p]); y += Math.ceil(a.length / cols) * p + 14; });
+    grpH = y;
+  }
+  L = {P: [P0, P1, PG, PG], H: [flatH, flatH, grpH, grpH], lab, p};
+  render(true);
+}
+const orderFor = st => st === 0 ? ordDate : st === 1 ? ordGold : groups.flat();
+function render(instant) {
+  if (!L) return;
+  const P = L.P[step], rank = []; orderFor(step).forEach((ti, j) => rank[ti] = j);
+  sq.forEach((n, i) => {
+    const t = T[i];
+    n.style.transitionDelay = instant || !motion ? '0ms' : `${Math.min(rank[i] * 1.2, 450)}ms`;
+    n.style.transform = `translate(${P[i][0]}px,${P[i][1]}px)`;
+    const m = step === 0 ? null : step === 2 ? AGM[t.decision] : MEM[t.gold];
+    n.classList.toggle('o', !!(m && m[1]));
+    n.style.backgroundColor = m && !m[1] ? `var(${m[0]})` : '';
+  });
+  labs.forEach((n, k) => n.style.transform = `translate(${L.lab[k][0]}px,${L.lab[k][1]}px)`);
+  box.classList.toggle('grp', step >= 2);
+  box.style.height = L.H[step] + 'px';
+}
+function setStep(k, focusTab) {
+  step = Math.max(0, Math.min(3, k));
+  document.querySelectorAll('.tab').forEach((b, i) => { b.setAttribute('aria-selected', i === step); b.tabIndex = i === step ? 0 : -1; });
+  if (focusTab) el('tab' + step).focus();
+  const tp = el('tp'); tp.setAttribute('aria-labelledby', 'tab' + step);
+  tp.innerHTML = `<h3>${STEPS[step].t}</h3><p>${STEPS[step].p}</p>`;
+  el('wleg').innerHTML = step === 0 ? '<span>One square per tweet, ordered by posting date</span>'
+    : step === 2 ? DEC.map(k => sw(AGM[k], 'Agents: ' + DL[k])).join('')
+    : GD.map(k => sw(MEM[k], 'I coded: ' + GL[k])).join('');
+  el('prev').disabled = step === 0;
+  el('next').textContent = step === 3 ? 'Start again' : 'Next step';
+  render(false);
+}
+el('tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) setStep(+b.id.slice(3)); });
+el('tabs').addEventListener('keydown', e => {
+  const m = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key];
+  if (m) { e.preventDefault(); setStep((step + m + 4) % 4, true); }
+  if (e.key === 'Home') { e.preventDefault(); setStep(0, true); }
+  if (e.key === 'End') { e.preventDefault(); setStep(3, true); }
+});
+el('prev').addEventListener('click', () => setStep(step - 1));
+el('next').addEventListener('click', () => setStep(step === 3 ? 0 : step + 1));
+
+const insp = el('insp');
+const VCLS = {misinformation:'v-false', not_misinformation:'v-cons', uncertain:'v-cant', no_claim:'v-cant'};
+const GCLS = {misinformation:'v-false', not_misinformation:'v-cons', excluded:'v-cant'};
+function showTweet(i) {
+  if (sel >= 0) sq[sel].setAttribute('aria-selected', 'false');
+  sel = i; const t = T[i]; sq[i].setAttribute('aria-selected', 'true'); box.setAttribute('aria-activedescendant', 'tw' + i);
+  const tx = clean(t.text);
+  insp.innerHTML = `<div class="m"><span>Posted ${esc(t.date)}</span><span>My label: <b class="${GCLS[t.gold]}">${esc(fam(t))}</b></span><span>Agents: <b class="${VCLS[t.decision]}">${esc(DL[t.decision])}</b></span></div>
+  <q>${esc(tx.length > 260 ? tx.slice(0, 257).trim() + '…' : tx)}</q>${t.claim ? `<div class="c">Claim the agents checked: ${esc(t.claim)}</div>` : ''}`;
+}
+insp.innerHTML = '<p class="small" style="margin:0">No tweet selected yet.</p>';
+box.addEventListener('pointerover', e => { const n = e.target.closest('i'); if (n) showTweet(sq.indexOf(n)); });
+box.addEventListener('click', e => { const n = e.target.closest('i'); if (n) showTweet(sq.indexOf(n)); });
+box.addEventListener('focus', () => { if (sel < 0) showTweet(orderFor(step)[0]); });
+box.addEventListener('keydown', e => {
+  if (!L || sel < 0) return;
+  const P = L.P[step], [x, y] = P[sel], ord = orderFor(step);
+  let nx = -1;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const j = ord.indexOf(sel) + (e.key === 'ArrowRight' ? 1 : -1); if (j >= 0 && j < N) nx = ord[j]; }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const dy = e.key === 'ArrowDown' ? 1 : -1; let best = 1e9;
+    P.forEach(([qx, qy], i) => { if ((qy - y) * dy <= 0 || Math.abs(qy - y) > L.p * 2.5) return; const d = Math.abs(qx - x) + Math.abs(qy - y) * 0.1; if (d < best) { best = d; nx = i; } });
+  }
+  else if (e.key === 'Home') nx = ord[0]; else if (e.key === 'End') nx = ord[N - 1];
+  else return;
+  e.preventDefault(); if (nx >= 0) showTweet(nx);
+});
+
+el('xt').innerHTML = `<table><caption class="vh">Agent verdict by my hand label, 378 tweets</caption><thead><tr><th scope="col">Agent verdict</th>${GD.map(g => `<th scope="col" class="n">I coded ${GL[g]}</th>`).join('')}<th scope="col" class="n">Total</th></tr></thead><tbody>
+${DEC.map(d => `<tr><th scope="row">${cap1(DL[d])}</th>${GD.map(g => `<td class="n">${cnt(t => t.decision === d && t.gold === g)}</td>`).join('')}<td class="n"><b>${dCount(d)}</b></td></tr>`).join('')}
+<tr><th scope="row">Total</th>${GD.map(g => `<td class="n"><b>${gCount(g)}</b></td>`).join('')}<td class="n"><b>${N}</b></td></tr></tbody></table>
+<p class="hint">Precision of "false" = ${fgMis} ÷ ${fgScored} = ${pct(fgMis / fgScored)}, counting only tweets I could score.</p>`;
+el('xbtn').addEventListener('click', () => { const x = el('xt'), open = x.hidden; x.hidden = !open; el('xbtn').setAttribute('aria-expanded', open); el('xbtn').textContent = open ? 'Hide the table' : 'Show these numbers as a table'; });
+new ResizeObserver(layout).observe(box);
+setStep(0);
+
+/* ---------- Figure 1: pipeline ---------- */
+const nc = dCount('no_claim'), nClaim = N - nc;
+const ap = cnt(t => t.audit && t.audit.pass), af = cnt(t => t.audit && !t.audit.pass), rq = cnt(t => t.review);
+const nq = T.reduce((s, t) => s + t.evidence.length, 0);
+const noEv = cnt(t => t.decision !== 'no_claim' && !t.evidence.length);
+el('route').innerHTML = [
+  ['Claim reader', "Writes the tweet's most checkable medical claim as one neutral sentence, or stops if there is none", `${N} tweets in<br>${nClaim} with a claim<br><span style="color:var(--ink-2)">${nc} stop here</span>`],
+  ['Evidence finder', 'Searches the 400 passages and copies up to three exact quotes, each marked as supporting, contradicting or context', `${nq} quotes<br><span style="color:var(--ink-2)">${noEv} claims with no relevant passage</span>`],
+  ['Decision agent', 'Labels the claim using only those quotes', `${sw(AGM.misinformation, dCount('misinformation') + ' false')}<br>${sw(AGM.not_misinformation, dCount('not_misinformation') + ' consistent')}<br>${sw(AGM.uncertain, dCount('uncertain') + " can't tell")}`],
+  ['Audit agent', 'Checks that quotes are exact, stances fair, and the verdict and explanation follow from the quotes', `${ap} pass<br>${af} fail`],
+  ['Me', 'I review every "can\'t tell" and every verdict that failed the audit', `${rq} tweets`],
+].map(([b, d, o], i) => `<li class="stn${i === 4 ? ' h' : ''}"><b>${b}</b><div class="d">${d}</div><div class="o">${o}</div></li>`).join('');
+
+/* ---------- Table 1: worked example, actual outputs ---------- */
+const W = T.find(t => t.id === '1825425203436142951');
+const STANCE = {supports:'supports', contradicts:'contradicts', context:'context'};
+if (W) el('walk').querySelector('tbody').innerHTML = [
+  ['Tweet', `<span style="font-size:17px">“${esc(clean(W.text))}”</span>`],
+  ['1. Claim', esc(W.claim)],
+  ['2. Evidence', W.evidence.map(e => `<div style="margin-bottom:6px">“${esc(e.quote)}” <span style="color:var(--ink-2)">${esc(e.org)}, ${esc(e.title)}, ${esc(e.date)} · ${STANCE[e.stance] || esc(e.stance)}</span></div>`).join('')],
+  ['3. Verdict', `<span class="v-false">False</span>, confidence ${esc(W.confidence)}. Explanation: “${esc(W.explanation)}”`],
+  ['4. Audit', `<span class="ok">Passed</span> all four checks`],
+  ['My label', `Harmful (subcode: ${esc(W.code.replace(/^harmful\s*/, ''))})`],
+].map(([a, b]) => `<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('');
+
+/* ---------- Section 4: classifier ---------- */
+el('bacc').textContent = pct(B.accuracy_mean) + ` (standard deviation ${Math.round(B.accuracy_sd * 100)} points)`;
+el('bmaj').textContent = pct(B.majority_accuracy);
+const top = (arr, n) => arr.filter(([w]) => !/link/.test(w)).slice(0, n);
+const MIS = top(B.top_misinfo_terms, 8), SAF = top(B.top_safe_terms, 8);
+const wmax = Math.max(...MIS.map(a => Math.abs(a[1])), ...SAF.map(a => Math.abs(a[1])));
+const wl = (arr, c, h) => `<div><h3>${h}</h3><ul>${arr.map(([w, v]) => `<li><span>${esc(w)}</span><i style="width:${100 * Math.abs(v) / wmax}%;background:var(${c})" aria-hidden="true"></i><b><span class="vh">weight </span>${Math.abs(v).toFixed(2)}</b></li>`).join('')}</ul></div>`;
+el('words').innerHTML = wl(MIS, '--d-false', 'Pushes toward misinformation') + wl(SAF, '--d-cons', 'Pushes toward safe');
+
+/* ---------- Figure 4: precision ---------- */
+const dots = (hit, tot) => Array.from({length: tot}, (_, i) => `<i${i < hit ? '' : ' class="x"'}></i>`).join('');
+el('prec').innerHTML = [
+  ['Agents', '102 tweets with a firm verdict', R.agent_prec_mis],
+  ['Classifier', 'same 102 tweets', R.base_prec_mis_same],
+  ['Classifier', 'all 327 tweets', R.base_prec_mis_all],
+].map(([n, s, [h, t]], i) => `<div class="ratio"${i ? '' : ' style="border:0;padding-top:0"'}><div class="lab"><b>${h}/${t}</b><span>${n}, ${s}</span></div><div class="dots" role="img" aria-label="${t} flags: ${h} I coded misinformation, ${t - h} I coded safe.">${dots(h, t)}</div></div>`).join('');
+el('consmis').textContent = `Of the ${cs.length} scoreable tweets they called consistent, ${csMis} were ones I had coded misinformation.`;
+
+/* ---------- Figure 5: agreement ---------- */
+const lo = 0.5, hi = 1.0, X = v => 100 * (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo);
+const nDec = (R.outcomes_eval.misinformation || 0) + (R.outcomes_eval.not_misinformation || 0);
+el('ci').innerHTML = [
+  ['Agents', `${nDec} tweets`, R.agent_acc_decided, R.agent_acc_ci, 1],
+  ['Classifier, same tweets', `${nDec} tweets`, R.baseline_acc_same_subset, R.baseline_acc_same_ci],
+  ['Classifier, all tweets', `${R.n_eval} tweets`, R.baseline_acc_all, R.baseline_acc_all_ci],
+  ['Always guessing "safe"', `${R.n_eval} tweets`, B.majority_accuracy, null],
+].map(([l, n, v, ci, ag]) => `<li class="cirow"><div class="lab"><span>${l} <span style="color:var(--ink-2)">· ${n}</span></span><b>${pct(v)}${ci ? ` <span style="color:var(--ink-2);font-weight:400"><span class="vh">95% interval </span>${pct(ci[0])}–${pct(ci[1])}</span>` : ''}</b></div>
+ <div class="track" aria-hidden="true">${ci ? `<div class="w" style="left:${X(ci[0])}%;width:${X(ci[1]) - X(ci[0])}%"></div>` : ''}<div class="d${ag ? ' ag' : ''}" style="left:${X(v)}%"></div></div></li>`).join('');
+el('axis').innerHTML = [0.5, 0.6, 0.7, 0.8, 0.9, 1].map(v => `<span style="left:${X(v)}%">${pct(v)}</span>`).join('');
+el('cicap').innerHTML = `<b>Figure 5.</b> Agreement with my labels, with bootstrap 95% intervals. McNemar's test on the shared ${nDec} tweets: agents right and classifier wrong ${R.mcnemar.agent_right_base_wrong} times, the reverse ${R.mcnemar.agent_wrong_base_right} times, exact p = ${(+R.mcnemar.p).toFixed(2)}.`;
+
+/* ---------- Figure 6: verdicts within my labels ---------- */
+const ORD = DEC.map(k => [k, AGM[k], cap1(DL[k])]);
+const bar = (parts, tot, label) => `<div class="bar" role="img" aria-label="${esc(label + ': ' + parts.filter(p => p[0]).map(p => p[0] + ' ' + p[2].toLowerCase()).join(', '))}">${parts.filter(p => p[0]).map(([v, [c, o]]) => `<div class="seg${o ? ' o' : ''}" style="flex:0 0 calc(${100*v/tot}% - 2px);background:var(${c})">${100*v/tot >= 6 ? v : ''}</div>`).join('')}</div>`;
+el('fam').innerHTML = [['harmful', 'Harmful'], ['potentially misleading', 'Potentially misleading'], ['safe', 'Safe']].map(([k, l]) => {
+  const c = R.by_family[k]; const tot = ORD.reduce((s, [o]) => s + (c[o] || 0), 0);
+  return `<div class="sb"><div class="t">I coded: ${l}<span>n = ${tot}</span></div>${bar(ORD.map(([o, m, lab]) => [c[o] || 0, m, lab]), tot, `${l}, ${tot} tweets`)}</div>`;
+}).join('');
+el('famkey').innerHTML = ORD.map(([, m, l]) => sw(m, l)).join('');
+
+/* ---------- Table 2: disagreements ---------- */
+const VL = {misinformation:['False', 'v-false'], not_misinformation:['Consistent with guidance', 'v-cons'], uncertain:["Can't tell", 'v-cant'], no_claim:['No medical claim', 'v-cant']};
+const DIS = [
+  ['1826063358384288126', 'A true fact inside a conspiracy post', g => g === 'misinformation', 'not_misinformation', 'I coded the tweet harmful for its conspiracy framing. The facts the agents checked are accurate: WHO declared the emergency on 14 August 2024 and the disease was renamed mpox. The agents do not judge framing.'],
+  ['1823836301461696698', 'Harmful, with nothing medical to check', g => g === 'misinformation', 'no_claim', 'The tweet makes no specific medical assertion ("SCAMDEMIC", "the cabal"), so the claim reader stopped it at step 1. I coded it harmful for pharma-conspiracy and world-government fear mongering.'],
+  ['1828590166061072783', 'An official-sounding headline the guidance contradicts', g => g === 'not_misinformation', 'misinformation', 'I coded this headline safe (subcode "uses official information"). The agents quoted WHO and CDC saying vaccination gives good protection and is expected to protect against both clades, so they marked it false, and the audit passed it.'],
+  ['1825167006733099075', 'Mostly right, with one unsupported detail', g => g === 'not_misinformation', 'uncertain', 'Contact, surface and animal-to-human spread are supported. CDC says respiratory spread "appears to be low," and the documents do not cover spread from people without symptoms, so the agents chose "can\'t tell" and sent it to me.'],
+];
+el('dis').innerHTML = DIS.map(([id, h, gf, dec, why]) => { const t = T.find(x => x.id === id); if (!t) return '';
+  const n = cnt(x => gf(x.gold) && x.decision === dec);
+  const tx = clean(t.text), v = VL[t.decision];
+  return `<li class="dc"><h3>${esc(h)}</h3><q>${esc(tx.length > 92 ? tx.slice(0, 89).trim() + '…' : tx)}</q><div class="lb"><span>My label: <b>${esc(fam(t))}</b></span><span>Agents: <b class="${v[1]}">${v[0]}</b></span><span class="cnt">Same pairing: ${n} tweets</span></div><p>${esc(why)}</p></li>`; }).join('');
+
+/* ---------- Section 10 and limits ---------- */
+el('hyb').textContent = `Combining the two does not raise accuracy. When I filled every tweet the agents could not settle with the classifier's prediction, the result matched my labels on ${pct(R.hybrid_acc)} of the 327 tweets (95% interval ${pct(R.hybrid_ci[0])}–${pct(R.hybrid_ci[1])}), against ${pct(R.baseline_acc_all)} for the classifier alone (${pct(R.baseline_acc_all_ci[0])}–${pct(R.baseline_acc_all_ci[1])}).`;
+const settled = cnt(t => ['misinformation', 'not_misinformation'].includes(t.decision) && !t.review);
+const TM = {s:['--d-pass'], f:['--d-cant'], n:['--d-none', 1]};
+el('tri').innerHTML = bar([[settled, TM.s, 'Settled by the agents with evidence'], [rq, TM.f, 'Sent to me for review'], [nc, TM.n, 'No medical claim']], N, 'All 378 tweets');
+el('trikey').innerHTML = sw(TM.s, `${settled} settled by the agents (firm verdict that passed the audit)`) + sw(TM.f, `${rq} sent to me for review`) + sw(TM.n, `${nc} with no medical claim, for me to check for harm`);
+const [pa, pn] = R.acc_audit_pass, [fa, fn] = R.acc_audit_fail;
+el('auditlim').textContent = `The audit agent comes from the same model family as the decision agent, and passing the audit did not mean a verdict was right. Verdicts that passed matched my labels ${pct(pa / pn)} of the time (${pa} of ${pn}), and verdicts that failed matched ${pct(fa / fn)} of the time (${fa} of ${fn}). Only the quote check is mechanical.`;
+
+/* ---------- motion: charts grow when first seen; content is always present ---------- */
+const grow = (n, d, kf) => n.animate(kf || [{transform: 'scaleX(0)'}, {transform: 'none'}], {duration: 800, delay: d, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards'});
+const ANIM = {
+  s0: s => s.querySelectorAll('.ticks i').forEach((n, i) => grow(n, i * 2, [{transform: 'scaleY(0)'}, {transform: 'none'}])),
+  s2: s => s.querySelectorAll('.stn').forEach((n, i) => grow(n, 150 + i * 200, [{opacity: 0, transform: 'translateX(-12px)'}, {opacity: 1, transform: 'none'}])),
+  s4: s => s.querySelectorAll('.wd li i').forEach((n, i) => { n.style.transformOrigin = '0 50%'; grow(n, 150 + (i % 8) * 60); }),
+  s6: s => s.querySelectorAll('.dots i').forEach((n, i) => grow(n, 150 + i * 5, [{transform: 'scale(0)'}, {transform: 'none'}])),
+  s7: s => s.querySelectorAll('.cirow .w').forEach((n, i) => grow(n, 250 + i * 150)),
+  s8: s => s.querySelectorAll('.bar').forEach((b, i) => b.querySelectorAll('.seg').forEach(n => grow(n, 150 + i * 120))),
+  s10: s => s.querySelectorAll('#tri .seg').forEach(n => grow(n, 200)),
+};
+const secs = [...document.querySelectorAll('[data-t]')];
+const played = new Set();
+const play = s => { if (!motion || played.has(s.id) || !ANIM[s.id] || !Element.prototype.animate) return; played.add(s.id); ANIM[s.id](s);
+  // if the browser never advances the animation (background tab, throttled frame), jump to the final state
+  setTimeout(() => { if (s.getAnimations) s.getAnimations({subtree: true}).forEach(x => { try { x.finish(); } catch (e) { x.cancel(); } }); }, 2500); };
+if ('IntersectionObserver' in window) {
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { play(e.target); io.unobserve(e.target); } }), {threshold: 0.25});
+  secs.forEach(s => io.observe(s));
+}
+
+el('dnav').innerHTML = secs.map(s => `<a href="#${s.id}" aria-label="${esc(s.dataset.t)}"><span aria-hidden="true">${esc(s.dataset.t)}</span><i></i></a>`).join('');
+const dl = [...el('dnav').children], prog = el('prog');
+let ticking = false;
+const check = () => { ticking = false; const H = innerHeight, mid = H / 2;
+  secs.forEach((s, i) => { const r = s.getBoundingClientRect(); if (r.top <= mid && r.bottom > mid) dl.forEach((a, j) => i === j ? a.setAttribute('aria-current', 'location') : a.removeAttribute('aria-current')); });
+  const h = document.documentElement; prog.style.transform = `scaleX(${h.scrollTop / Math.max(1, h.scrollHeight - H)})`; };
+addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(check); } }, {passive: true});
+check();
+}
+</script>
+</body>
+</html>

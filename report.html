@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mpox Misinformation Reviewer: full report</title>
+<meta name="claude:search" content="A plain-language research report on whether AI agents can check mpox tweets against official CDC and WHO guidance. It explains the earlier hand-coded tweet study, walks one real tweet through four AI agent steps, compares the agents with the manual coding and a simple word-based program, and lets readers browse every tweet as a case file. Reads like an accessible public-health research brief with diagrams, charts and a full methods section.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a public-health research brief for a general audience; plain words first, technical detail on request.
+   IDEA: a case file. Each tweet is a case that moves through four review desks, with a person signing off at the end.
+   PICTURE: the four-desk review diagram, then one real tweet followed through every desk with its actual outputs.
+   COLOUR and TYPE: white paper, near-black ink, one clinical blue for UI; orange = flagged false, blue = consistent with guidance, grey = can't tell / no claim. Public Sans.
+   LAYOUT: answer first, then background, how it works, how it was tested, results, agents vs. manual coding, browse, full methods. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121416);--panel:light-dark(#f4f4f0,#1b1e21);--ink:light-dark(#15171a,#ecebe7);--mute:light-dark(#585c63,#a3a7ad);
+--line:light-dark(#dcdcd6,#30343a);--ui:light-dark(#0b5cad,#8fd3ff);
+--mis:light-dark(#e2621f,#e76624);--mis2:light-dark(#f2b48f,#8a4a2a);--not:light-dark(#257de0,#338ced);--unc:light-dark(#8a8f96,#7d838b);--noc:light-dark(#d3d3cc,#3b4046);
+--pass:light-dark(#1f7a3a,#5cc47c);--fail:light-dark(#b42318,#f07a6e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+nav,table,.kicker,.kpi,.cap,.legend,.r2,.flow,.wstep .who,.filters,.split,.btn,.ci,.axis,.card .lbls,.small,footer,summary,dl.gloss dt{font-family:"Hanken Grotesk",system-ui,sans-serif}
+a{color:var(--ui)}a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--ui);outline-offset:2px}
+.band{padding:clamp(32px,5vw,72px) max(5vw,16px)}.wrap{max-width:1160px;margin:0 auto}.narrow{max-width:760px}
+.alt{background:var(--panel);border-block:1px solid var(--line)}
+h1{font-size:clamp(32px,4.4vw,50px);line-height:1.06;margin:.15em 0 .4em;text-wrap:balance;font-weight:700;letter-spacing:-.01em;max-width:20ch}
+h2{font-size:clamp(26px,3vw,36px);line-height:1.1;margin:0 0 .5em;text-wrap:balance;max-width:28ch}
+h3{font-size:20px;line-height:1.25;margin:1.6em 0 .4em;text-wrap:balance}
+h4{font-size:16px;margin:0 0 4px}
+p{max-width:68ch}.mute{color:var(--mute)}.small{font-size:15px}.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:13px}
+.kicker{font-size:15px;color:var(--mute);margin:0}
+nav.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.top .wrap{display:flex;gap:4px 18px;align-items:center;flex-wrap:wrap;padding:8px max(5vw,16px);max-width:none}
+nav.top b{margin-right:auto;font-size:15px}nav.top a{color:var(--ink);text-decoration:none;font-size:14px;padding:8px 0}nav.top a:hover{color:var(--ui)}
+@media(max-width:900px){nav.top{position:static}}
+@media(max-width:600px){nav.top .wrap{flex-wrap:nowrap;overflow-x:auto}nav.top a,nav.top b{flex:none}}
+.lede{font-size:clamp(18px,1.6vw,21px);max-width:62ch}
+.answer{border-left:4px solid var(--ink);padding:4px 0 4px 18px;margin:22px 0}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1px solid var(--ink);margin:30px 0 0}
+.kpi{padding:16px 18px 6px 0;margin-right:18px;border-right:1px solid var(--line)}.kpi:last-child{border:0}
+.kpi .v{font-size:clamp(34px,4vw,48px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.kpi .l{font-size:15px;color:var(--mute);margin-top:6px}
+@media(max-width:700px){.kpis{grid-template-columns:1fr}.kpi{border-right:0;border-bottom:1px solid var(--line);margin:0}}
+.short{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 40px;margin-top:10px;padding:0;list-style:none}
+.short li{border-top:1px solid var(--line);padding-top:12px}.short b{display:block;font-size:18px;margin-bottom:2px}
+@media(max-width:700px){.short{grid-template-columns:1fr}}
+.bar{display:flex;gap:2px;height:34px}
+.seg{border-radius:3px;display:flex;align-items:center;padding:0 8px;font-size:13px;color:#fff;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
+.seg.light{color:var(--ink)}
+.cap{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:14px;color:var(--mute);margin-top:6px}
+.sw{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin:12px 0 0}
+.rows{display:grid;gap:16px;margin:14px 0}
+.r2{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;align-items:center;font-size:15px}
+.r2 .t span{display:block;color:var(--mute);font-size:13px}
+@media(max-width:600px){.r2{grid-template-columns:1fr;gap:4px}}
+.meter{position:relative;height:24px;background:var(--bg);border-radius:3px;border:1px solid var(--line)}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:2px;opacity:.9}.meter b{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:14px;font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600;white-space:nowrap}
+.meter.on b{color:#fff}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:26px 0 8px}
+.desk{position:relative;padding:16px 18px 16px 0;margin-right:22px;border-top:4px solid var(--ink)}
+.desk:not(:last-child)::after{content:"";position:absolute;right:-17px;top:-11px;width:14px;height:14px;border-top:4px solid var(--ink);border-right:4px solid var(--ink);transform:rotate(45deg)}
+.desk.human{border-top-color:var(--ui)}
+.desk .n{font-size:13px;color:var(--mute);font-weight:600}.desk h4{font-size:18px;margin:2px 0 6px}
+.desk p{font-size:15px;margin:0 0 8px}.desk .out{font-size:13px;color:var(--mute)}
+@media(max-width:900px){.flow{grid-template-columns:1fr}.desk{margin:0 0 0 8px;padding:10px 0 22px 18px;border-top:0;border-left:4px solid var(--ink)}
+ .desk.human{border-left-color:var(--ui)}.desk:not(:last-child)::after{right:auto;left:-13px;top:auto;bottom:-4px;transform:rotate(135deg)}}
+.walk{margin-top:14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow:hidden}
+.wstep{display:grid;grid-template-columns:200px minmax(0,1fr);gap:18px;padding:16px 20px;border-top:1px solid var(--line)}.wstep:first-child{border-top:0}
+.wstep .who{font-weight:600;font-size:15px}.wstep .who span{display:block;font-weight:400;color:var(--mute);font-size:13px}
+@media(max-width:700px){.wstep{grid-template-columns:1fr;gap:4px}}
+.tweet{font-size:18px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;max-width:none}
+.q{margin:6px 0;padding:8px 12px;background:var(--panel);border-radius:6px;font-size:15px}
+.q .src{display:block;font-size:13px;color:var(--mute);margin-top:3px}
+.verdict{font-weight:700}.v-misinformation{color:var(--mis)}.v-not_misinformation{color:var(--not)}.v-uncertain,.v-no_claim{color:var(--unc)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+@media(max-width:860px){.grid2{grid-template-columns:1fr}}
+.finding{border-top:1px solid var(--line);padding-top:8px;margin-top:44px}.finding:first-of-type{margin-top:16px}
+.finding h3{margin-top:.6em}
+.ci{display:grid;gap:16px;margin-top:10px}
+.cirow .lab{display:flex;justify-content:space-between;gap:12px;font-size:15px}.cirow .lab b{font-variant-numeric:tabular-nums}
+.track{position:relative;height:26px;border-bottom:1px solid var(--line)}
+.track .w{position:absolute;top:12px;height:2px;background:var(--ink)}.track .d{position:absolute;top:6px;width:14px;height:14px;border-radius:50%;margin-left:-7px;background:var(--ink);border:2px solid var(--panel)}
+.axis{position:relative;height:20px;font-size:12px;color:var(--mute)}.axis span{position:absolute;transform:translateX(-50%)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vs td:first-child{width:20%}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:64px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:14px}
+@media(max-width:800px){.cards{grid-template-columns:1fr}}
+.card{border:1px solid var(--line);border-radius:8px;padding:18px;background:var(--bg)}
+.card .tw{font-size:15.5px;border-left:3px solid var(--line);padding-left:12px;margin:8px 0 12px;overflow-wrap:anywhere}
+.card .lbls{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px}
+.card p{font-size:15px;margin:8px 0 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}@media(max-width:700px){.two{grid-template-columns:1fr}}
+.two ul{padding-left:20px;margin:6px 0}.two li{margin:8px 0;font-size:16px}
+.filters{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;margin:14px 0 16px}
+.filters label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+select,input[type=search],textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px 10px;min-height:44px}
+input[type=search]{width:min(300px,100%)}
+.chk{display:flex!important;align-items:center;gap:8px;min-height:44px;color:var(--ink)!important;font-size:15px!important}.chk input{width:18px;height:18px}
+.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
+@media(max-width:900px){.split{grid-template-columns:1fr}}
+.list{max-height:720px;overflow:auto;border-right:1px solid var(--line)}
+@media(max-width:900px){.list{max-height:400px;border-right:0;border-bottom:1px solid var(--line)}}
+.row{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 14px;font:inherit;color:inherit;cursor:pointer;min-height:44px}
+.row:hover{background:var(--panel)}.row[aria-selected=true]{background:var(--panel);box-shadow:inset 3px 0 0 var(--ui)}
+.row .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14.5px}
+.row .m{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:4px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.case{padding:clamp(16px,2.4vw,28px);max-height:720px;overflow:auto}@media(max-width:900px){.case{max-height:none}}
+.case .tweet{border-left:3px solid var(--ink);padding:2px 0 2px 14px;margin:8px 0 16px;font-size:17px}
+.step{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.step .k{font-weight:700;color:var(--mute)}.step p{font-size:15.5px}
+.checks{list-style:none;padding:0;margin:4px 0;display:grid;gap:3px;font-size:15px}
+.ok{color:var(--pass);font-weight:600}.bad{color:var(--fail);font-weight:600}
+.btn{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--ui);background:transparent;color:var(--ui);cursor:pointer;font-weight:600}
+.radios{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0}.radios label{display:flex;gap:6px;align-items:center;min-height:36px;font-size:15px}
+.empty{padding:28px;color:var(--mute)}
+details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:600;min-height:32px}
+details pre{background:var(--panel);padding:14px;border-radius:6px;font-size:13px;white-space:pre-wrap}
+details p,details li{font-size:16px}
+dl.gloss{display:grid;grid-template-columns:200px minmax(0,1fr);gap:8px 20px;font-size:16px}dl.gloss dt{font-weight:600}dl.gloss dd{margin:0}
+@media(max-width:600px){dl.gloss{grid-template-columns:1fr}dl.gloss dd{margin-bottom:8px}}
+footer{font-size:14px;color:var(--mute)}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;width:auto!important}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-size:13px}.stack td:empty{display:none}.vs td:first-child{padding-inline-start:0;padding-top:8px}.vs td:first-child::before{content:none}}
+@media(prefers-reduced-motion:no-preference){.meter i{transition:width .6s ease}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<nav class="top" aria-label="Sections"><div class="wrap"><b><a href="index.html" style="padding:0;font-size:15px">← Short version</a> · Full report</b>
+<a href="#background">Background</a><a href="#how">How it works</a><a href="#testing">How I tested it</a><a href="#results">Results</a><a href="#versus">Agents vs. manual coding</a><a href="#browse">Browse tweets</a><a href="#methods">Full methods</a><a href="#limits">Limits</a></div></nav>
+
+<header class="band"><div class="wrap">
+<p class="kicker">Full report · Graduate project, Agentic Coding in Data Analysis and Visualization · December 2026</p>
+<h1>Checking mpox tweets against public-health guidance with a four-agent pipeline: full report</h1>
+<p class="lede">In an earlier project, I read 378 tweets about mpox and labeled each one by hand as safe, potentially misleading or harmful, setting aside 51 that were off-topic, not in English, deleted or spam. Here I built a team of four AI agents that takes a different approach. They pull out the medical claim in a tweet, look it up in official CDC and WHO documents, and decide whether it holds up. Then a separate agent double-checks the reasoning. Anything unclear goes to a person.</p>
+<p class="answer lede">When the agents flagged a tweet as false, my original label agreed in 25 of 27 cases. They reached a firm verdict on 31% of the tweets I could score, and on those they matched my labels about as often as a much simpler word-pattern classifier.</p>
+<div class="kpis">
+<div class="kpi"><div class="v">25 of 27</div><div class="l">tweets the agents called false were ones I had labeled misinformation (93%). On the same tweets the word-pattern classifier scored 81% (34 of 42).</div></div>
+<div class="kpi"><div class="v">31%</div><div class="l">of the 327 hand-labeled tweets got a firm verdict. The rest had no medical claim, or the documents couldn't settle it.</div></div>
+<div class="kpi"><div class="v">467 of 467</div><div class="l">quotes the agents cited appear word for word in the cited passage, checked by a script.</div></div>
+</div>
+</div></header>
+
+<section class="band alt" id="summary"><div class="wrap">
+<h2>Summary</h2>
+<ul class="short">
+<li><b>High precision, low coverage.</b> They rule on a tweet only when the official documents speak to it. That makes their "false" calls trustworthy, but leaves most tweets without a verdict.</li>
+<li><b>A narrower question.</b> My hand labels judged harm broadly, including conspiracy framing, anti-LGBTQ+ fear mongering and attacks on public figures. The agents only check medical facts. In 41 of the 90 tweets I called harmful, the claim reader found no medical fact to check.</li>
+<li><b>Verifiable reasoning.</b> Every verdict comes with the exact sentence from CDC or WHO it rests on, the date of that document, and a written reason. My hand labels don't show their reasoning.</li>
+<li><b>Combined use.</b> The agents handle clear medical falsehoods with evidence attached. A person is still needed for sarcasm, non-medical harm and every tweet marked "can't tell".</li>
+</ul>
+</div></section>
+
+<section class="band" id="background"><div class="wrap">
+<h2>Background and manual coding</h2>
+<p>On 14 August 2024 the World Health Organization declared mpox (formerly called monkeypox) a public health emergency of international concern, and tweets about it spiked. For an earlier class project I collected 378 of them, posted between 14 August and 13 November 2024, and labeled each one by reading it.</p>
+<p>Each tweet got a main label and a reason. Here is how they split:</p>
+<div class="rows" id="labelmix"></div>
+<p class="small mute">For scoring, <b>harmful</b> and <b>potentially misleading</b> count as misinformation (125 tweets), and <b>safe</b> counts as not misinformation (202). Tweets that were off-topic, not in English or crypto spam were set aside (51).</p>
+<div class="grid2">
+<div><h3>What the labels meant</h3>
+<p><b>Safe</b> tweets repeated official information, shared checkable news, reacted or joked. <b>Potentially misleading</b> tweets made unsourced claims or used a fake image. <b>Harmful</b> tweets included false medical claims, vaccine scares, "planned pandemic" conspiracies, anti-LGBTQ+ fear mongering and attacks on public figures.</p></div>
+<div><h3>Motivation</h3>
+<p>A hand label is a judgment call. It doesn't record which fact was wrong or where the correct information is, so someone else can't easily check it. This project asks whether a system that must look up the medical evidence and show it labels tweets better, or at least more transparently.</p></div>
+</div>
+</div></section>
+
+<section class="band alt" id="how"><div class="wrap">
+<h2>Pipeline</h2>
+<p>An <b>AI agent</b> here is an AI model given one job, written instructions and a required format for its answer. Four agents work in a line, like desks in an office: each does its job and passes a written record to the next. They received the tweets without my labels and were told not to open any labeled file.</p>
+<div class="flow" aria-label="The review pipeline">
+<div class="desk"><div class="n">Step 1</div><h4>Claim reader</h4><p>Reads the tweet and writes down the one medical fact it claims, in plain words. If there's nothing to check (just opinion, a joke or an insult), the review stops here.</p><div class="out">Passes on: the claim and search terms</div></div>
+<div class="desk"><div class="n">Step 2</div><h4>Evidence finder</h4><p>Searches a fixed library of 15 official CDC and WHO documents and copies out up to three exact sentences that speak to the claim.</p><div class="out">Passes on: quotes, each with source and date</div></div>
+<div class="desk"><div class="n">Step 3</div><h4>Decision agent</h4><p>Compares the claim with the quotes, and nothing else, then chooses: <span class="v-misinformation verdict">false</span>, <span class="v-not_misinformation verdict">consistent with guidance</span> or <span class="v-uncertain verdict">can't tell</span>.</p><div class="out">Passes on: verdict and a short reason</div></div>
+<div class="desk"><div class="n">Step 4</div><h4>Audit agent</h4><p>A separate agent checks the work. Are the quotes real? Do they say what the decision claims? Does the verdict follow from them?</p><div class="out">Passes on: pass or fail</div></div>
+<div class="desk human"><div class="n">Last step</div><h4>A person</h4><p>Reviews every "can't tell" verdict and every case that failed the audit. The system never has the final word on unclear cases.</p><div class="out">133 of 378 tweets went here</div></div>
+</div>
+
+<h3>Worked example</h3>
+<p class="small mute">These are the actual outputs the agents produced for this tweet. The only change: internal passage codes are shown as the document's name.</p>
+<div class="walk" id="walk"></div>
+
+<div class="grid2" style="margin-top:28px">
+<div><h3>Evidence library</h3>
+<p>The evidence finder could only quote from 15 official documents: nine CDC pages, two WHO pages, three WHO announcements and one WHO situation report. They cover how mpox spreads, symptoms, vaccines, treatment and the 2024 outbreak.</p>
+<p>The CDC and WHO pages are archived copies from September 2024, so the agents saw the guidance as it stood when the tweets were posted, not today's version. The full list is in <a href="#methods">Full methods</a>.</p></div>
+<div><h3>The "can't tell" option</h3>
+<p>A system forced to pick a side will guess. These agents were told to answer "can't tell" whenever the documents are silent, only partly relevant or conflicting. That happens a lot with news tweets ("Pakistan reports its first case"): the claim may be true, but a health fact page can't confirm a specific headline.</p>
+<p>A "can't tell" verdict sends the tweet to a person.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="testing"><div class="wrap narrow">
+<h2>Evaluation design</h2>
+<p><b>The answer key.</b> My original hand labels. For every tweet, I compared the system's verdict with what I had decided by hand; a match counts as agreement. My labels aren't perfect truth, so "agreement" means "matched my label", not "was correct".</p>
+<p><b>A comparison program.</b> To see whether the agents add anything, I also built a simple, conventional program. It consults no documents; it learns which words and word fragments tend to appear in tweets I labeled misinformation, then guesses from the words alone. It's tested only on tweets it didn't learn from: the tweets are split into five groups, it learns from four and is tested on the fifth, and this is repeated ten times.</p>
+<p><b>What I measured.</b></p>
+<ul>
+<li><b>Agreement:</b> on tweets where the agents gave a firm verdict, how often they matched my label, and how often the word program matched on the <i>same</i> tweets.</li>
+<li><b>Trust in a "false" flag:</b> when a system says a tweet is false, how often I had also labeled it misinformation.</li>
+<li><b>Reach:</b> how many tweets got a firm verdict at all.</li>
+<li><b>Evidence integrity:</b> whether every quote appears verbatim in its source, and how many decisions passed the audit.</li>
+</ul>
+<p class="small mute">Ranges shown with results are 95% intervals. I resampled the scored tweets 2,000 times, and each range covers the middle 95% of the results. Wide ranges mean small samples, so small differences shouldn't be over-read.</p>
+</div></section>
+
+<section class="band alt" id="results"><div class="wrap">
+<h2>Results</h2>
+
+<div class="finding">
+<h3>1. Agents' "false" verdicts matched the manual label in 25 of 27 cases</h3>
+<p>Of the 27 tweets the agents called false, I had labeled 25 as misinformation. On the same 102 tweets the classifier flagged 42 and 34 matched (81%). Across all 327 tweets it flagged 126 and 88 matched (70%).</p>
+<div class="rows" id="prec"></div>
+<p class="small mute">The trade-off: among tweets with a firm agent verdict, the agents caught 25 of the 45 I had labeled misinformation (56%), while the word program caught 34 (76%). The agents flag fewer tweets and miss more; the program flags more and is wrong more often.</p>
+</div>
+
+<div class="finding">
+<h3>2. Two thirds of tweets received no firm verdict</h3>
+<p>Each bar below is all 378 tweets. Read top to bottom to see where they went.</p>
+<div class="rows" id="funnel"></div>
+<p class="small mute">Of the 110 "can't tell" verdicts, 56 were about outbreak status, such as case counts and news, and 22 about vaccination. For 48 of the 110 the evidence finder found no relevant passage, and for 59 the passages covered the claim only in part.</p>
+</div>
+
+<div class="finding">
+<h3>3. 41 of 90 tweets coded harmful contain no medical claim</h3>
+<p>This is the biggest difference between the two approaches. Each bar shows what the agents did with one of my labels.</p>
+<div class="rows" id="byfam"></div>
+<div class="legend" id="byfam-legend"></div>
+<p>Of the 90 tweets I labeled harmful, 41 (46%) had no medical fact to check. My most common subcodes among them were "false claims" (14), "vaccine fear mongering" (13) and "anti-LGBTQ+ fear mongering" (10). By design, the agents stop on these because they test medical claims only.</p>
+</div>
+
+<div class="finding">
+<h3>4. Agreement showed no detectable difference from the classifier (78% vs. 81%)</h3>
+<p>On the 102 tweets where the agents gave a firm verdict, they matched my labels 78% of the time. The word program matched 81% on the same tweets. The ranges overlap heavily, so <b>I cannot say either is better</b>.</p>
+<div class="ci" id="ci"></div><div class="axis" id="ci-axis"></div>
+<p class="small mute" id="mcnemar"></p>
+</div>
+
+<div class="finding">
+<h3>5. The audit failed 26 of 224 decisions, mostly for overreach</h3>
+<p>The audit agent failed 26 of 224 decisions, most often because the verdict claimed more than the quotes actually said. "False" verdicts were challenged most (13 of 31).</p>
+<div class="scroll"><table id="audtab"><thead><tr><th>Verdict</th><th class="n">Passed audit</th><th class="n">Failed audit</th></tr></thead><tbody></tbody></table></div>
+<p>Verdicts that failed the audit matched my labels just as often (80%) as ones that passed (78%). The audit checks something different: whether the evidence <i>on the page</i> supports the verdict. When I coded, I drew on outside knowledge and context; the audit only asks whether the written reasoning holds up.</p>
+</div>
+</div></section>
+
+<section class="band" id="versus"><div class="wrap">
+<h2>Comparison with manual coding</h2>
+<p class="lede">The two approaches answer different questions, which explains many of the disagreements I examined.</p>
+<div class="scroll"><table class="vs stack"><thead><tr><th>Aspect</th><th>My manual coding</th><th>The agent system</th></tr></thead><tbody>
+<tr><td><b>Question asked</b></td><td>Is this tweet safe, misleading or harmful to the public, in any sense?</td><td>Is the medical claim in this tweet supported by official CDC and WHO guidance?</td></tr>
+<tr><td><b>What it looks at</b></td><td>The whole tweet: tone, intent, who is targeted, sarcasm, links and images.</td><td>Only the tweet text, boiled down to one checkable medical claim.</td></tr>
+<tr><td><b>Evidence</b></td><td>My knowledge at the time. I recorded a code, not a source.</td><td>Exact quotes from dated official documents, shown with every verdict.</td></tr>
+<tr><td><b>Shows its reasoning</b></td><td>A short reason code, such as "vaccine fear mongering".</td><td>A written reason naming the passages used, plus an independent audit.</td></tr>
+<tr><td><b>When unsure</b></td><td>Has to pick a label.</td><td>Can say "can't tell" and send the tweet to a person.</td></tr>
+<tr><td><b>Consistency</b></td><td>I cannot measure my own drift without a second coder.</td><td>The same written rules applied to every tweet.</td></tr>
+<tr><td><b>Blind spots</b></td><td>Hard for others to verify; mixes "false" and "hateful" into one label.</td><td>Misses non-medical harm, sarcasm, images and links; limited to what 15 documents say.</td></tr>
+</tbody></table></div>
+
+<h3>Four disagreements</h3>
+<div class="cards" id="cards"></div>
+
+<h3>Strengths of each approach</h3>
+<div class="two">
+<div><b>Where the agents improve on manual coding</b><ul>
+<li><b>Transparency.</b> Anyone can open a case and see the claim, the official sentence it was checked against, and why.</li>
+<li><b>Precision on false medical claims.</b> When they say false, it holds up (25 of 27).</li>
+<li><b>Separating "false" from "hateful".</b> They split my single harmful label into its medical part, which can be fact-checked, and the rest, which needs human judgment.</li>
+<li><b>Catching confident-sounding errors.</b> They flagged two posts I had marked safe whose claims the guidance contradicts, one an official-sounding news headline.</li>
+<li><b>Explicit uncertainty.</b> Unclear cases are marked "can't tell" and sent to me instead of being guessed.</li>
+</ul></div>
+<div><b>Where manual coding is still better</b><ul>
+<li><b>Context and intent.</b> A true fact wrapped in conspiracy framing is still harmful; the agents only see the fact.</li>
+<li><b>Non-medical harm.</b> Slurs, harassment and fear mongering have no medical claim to check.</li>
+<li><b>Coverage.</b> A person labels every tweet; the agents left two thirds without a firm verdict.</li>
+<li><b>News and recent events.</b> A coder can recognize a real headline; a fixed document library can't confirm it.</li>
+</ul></div>
+</div>
+<p class="answer"><b>How I would use it:</b> run the agents first and treat their firm verdicts as a starting point I can check against the quotes. Everything else ("can't tell", no medical claim, failed audits) comes to me already sorted, with the relevant official passages pulled. Combining the agents with the classifier did not raise accuracy (76% against 77% for the classifier alone), so the gain is the evidence trail rather than accuracy.</p>
+</div></section>
+
+<section class="band alt" id="browse"><div class="wrap">
+<h2>Tweet browser</h2>
+<p>Open any tweet to see its full case file: what each agent wrote, the official quotes, the audit, my original label and the word program's guess. Usernames are hidden and links removed. If you review a tweet yourself, your choice is saved in this browser only; use Copy my reviews to export them.</p>
+<div class="filters">
+<label>Search<input type="search" id="q" placeholder="e.g. airborne, vaccine"></label>
+<label>My hand label<select id="fg"><option value="">All</option><option value="misinformation">Misinformation</option><option value="not_misinformation">Not misinformation</option><option value="excluded">Set aside</option></select></label>
+<label>Agent verdict<select id="fd"><option value="">All</option><option value="misinformation">False</option><option value="not_misinformation">Consistent with guidance</option><option value="uncertain">Can't tell</option><option value="no_claim">No medical claim</option></select></label>
+<label>Comparison<select id="fa"><option value="">All</option><option value="agree">Agents agree with me</option><option value="disagree">Agents disagree with me</option></select></label>
+<label class="chk"><input type="checkbox" id="fr"> Sent to a person</label>
+</div>
+<p class="small mute" id="count" aria-live="polite"></p>
+<div class="split"><div class="list" id="list" role="listbox" aria-label="Tweets"></div><div class="case" id="case"></div></div>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn" id="copy">Copy my reviews</button><span class="small mute" id="copymsg" aria-live="polite" style="align-self:center"></span></div>
+</div></section>
+
+<section class="band" id="methods"><div class="wrap narrow">
+<h2>Full methods</h2>
+<p>Each step below has a plain summary and, where useful, technical details for anyone who wants to reproduce the work. All code, agent instructions and outputs are in the project folder.</p>
+
+<h3>1. Preparing the tweets</h3>
+<p>I started from the 379 hand-labeled tweets and removed one exact duplicate, leaving 378. Usernames were replaced with random codes, @mentions of private accounts with "@[user]" (official health accounts were kept), and links with "[link]". The agents received only the tweet text and date, in a separate file with no labels.</p>
+<details><summary>Technical details</summary><p>Label mapping: codes beginning "harmful" or "potentially misleading" → misinformation (125); "safe" → not misinformation (202); "unrelated", "not english", "crypto", "deleted" and two blank codes → excluded (51). Usernames hashed with SHA-1 (first 6 hex characters). Script: <span class="mono">pipeline/prep_data.py</span>.</p></details>
+
+<h3>2. Building the evidence library</h3>
+<p>I collected 15 official documents and split them into 400 short passages of about 40–160 words, each tagged with its source, title and date. CDC's mpox pages have since moved, so I used archived copies from the Internet Archive's Wayback Machine dated September 2024. That also keeps the evidence in step with the tweets.</p>
+<div class="scroll"><table class="stack" id="doctab"><thead><tr><th>Source</th><th>Document</th><th class="n">Dated</th><th class="n">Passages</th><th class="n">Times quoted</th></tr></thead><tbody></tbody></table></div>
+<details><summary>Technical details</summary><p>Main page text extracted with BeautifulSoup and split under headings; long paragraphs split on sentence boundaries; the WHO situation report PDF read with pypdf. Script: <span class="mono">pipeline/build_corpus.py</span>.</p></details>
+
+<h3>3. Searching the library</h3>
+<p>The evidence finder searches the library the way a search engine does: it scores each passage by how many of the important search words it contains, giving more weight to rarer words. It gets the top seven passages for each claim and can run its own extra searches.</p>
+<details><summary>Technical details</summary><p>BM25 ranking (Robertson &amp; Zaragoza, 2009) over passage heading, title and text, with stop-word removal and a small synonym map (monkeypox→mpox, TPOXX→tecovirimat). For each claim, the claim text and the claim reader's 2–3 queries each return 4 passages; the top 7 unique passages are passed on. Script: <span class="mono">pipeline/search.py</span>.</p></details>
+
+<h3>4. Running the agents</h3>
+<p>Each agent is Claude Sonnet, an AI model made by Anthropic, run as a coding assistant with one written role (shown below). Tweets were split into batches and several copies of each agent worked at once: 21 agent runs in total. Between steps, small scripts passed each agent's output to the next and checked its format.</p>
+<p>One safeguard is mechanical rather than AI. A script confirmed that every quoted sentence appears word for word in the cited passage (467 of 467 did), and the audit agent saw that result.</p>
+<div id="prompts"></div>
+<details><summary>Technical details</summary><p>Batches: claim reader 4 × ~95 tweets; evidence finder 9 × 25 claims; decision agent 4 × 56; audit agent 4 × 56. Outputs are JSON lines per batch in <span class="mono">runs/</span>. Glue and checks: <span class="mono">pipeline/stage_tools.py</span>. The audit agent is a separate instance from the decision agent and sees the result of the word-for-word check.</p></details>
+
+<h3>5. The comparison program</h3>
+<p>A standard text classifier. It turns each tweet into counts of words, word pairs and short letter sequences, and learns a weight for each one from my labels. It labels every tweet, but it can't explain itself beyond which words pushed it one way or the other.</p>
+<p>The words that pushed it hardest are revealing. <b>"Monkeypox"</b> pushed toward misinformation and <b>"mpox"</b> toward safe. WHO recommended the name "mpox" in November 2022 (one of the documents in my library), so the program may have partly learned which name a writer uses rather than whether a claim is true.</p>
+<details><summary>Technical details</summary><p>TF-IDF on word 1–2-grams and character 3–5-grams; logistic regression, balanced class weights, C = 4. Repeated stratified 5-fold cross-validation (10 repeats): accuracy 77% ± 5%, macro-F1 0.75, Cohen's κ 0.51, against a 62% majority-class floor. Out-of-fold predictions are used for the per-tweet comparison. Script: <span class="mono">pipeline/baseline.py</span>.</p></details>
+
+<h3>6. Scoring</h3>
+<p>Agreement is the share of tweets where the verdict matched my hand label. For the agents it's counted only where they gave a firm verdict, and the word program is scored on exactly the same tweets. Ranges come from re-sampling the tweets 2,000 times. A paired test checked whether the two systems differ from me by more than chance would explain, and it found no detectable difference.</p>
+<details><summary>Technical details</summary><p>Bootstrap 95% CIs over tweets (2,000 resamples). Exact McNemar test on the 102 decided tweets: agents right and program wrong 9 times, the reverse 12 times, p = 0.66. Agent macro-F1 0.76 and κ 0.54 on decided tweets. A hybrid (agent verdict where firm, program otherwise) scored 76% on all 327 tweets, against 77% for the program alone. Script: <span class="mono">pipeline/evaluate.py</span>.</p></details>
+
+<h3>Glossary</h3>
+<dl class="gloss">
+<dt>AI agent</dt><dd>An AI model given one job, written instructions and a required answer format, able to use tools such as a search script.</dd>
+<dt>Agreement</dt><dd>How often a system's label matched my label. Called accuracy in the technical notes.</dd>
+<dt>Trust in a flag (precision)</dt><dd>Of the tweets a system called false, the share I had also labeled misinformation.</dd>
+<dt>Catch rate (recall)</dt><dd>Of the tweets I labeled misinformation, the share the system also called false.</dd>
+<dt>95% interval</dt><dd>The middle 95% of results when I resample the tweets 2,000 times. Wide ranges mean small samples.</dd>
+<dt>Cross-validation</dt><dd>Testing a learning program on tweets it wasn't trained on, by rotating which tweets are held out.</dd>
+<dt>Cohen's κ (kappa)</dt><dd>Agreement adjusted for what chance alone would produce. 0 is chance; 1 is perfect.</dd>
+<dt>BM25</dt><dd>A standard search-ranking formula that favors passages containing rarer query words.</dd>
+<dt>TF-IDF</dt><dd>A way to turn text into numbers that weights words frequent in one tweet but rare overall.</dd>
+</dl>
+</div></section>
+
+<section class="band alt" id="limits"><div class="wrap narrow">
+<h2>Limitations and ethics</h2>
+<p><b>Small sample.</b> 327 scored tweets, and only 102 with firm agent verdicts. Ranges are wide, and differences of a few points mean little.</p>
+<p><b>One human coder.</b> My labels are the answer key, but there's no second coder to show how much people themselves disagree.</p>
+<p><b>Frozen evidence.</b> The library reflects August–October 2024. Newer guidance is not included, so the agents would need an updated library to judge current tweets.</p>
+<p><b>AI checking AI.</b> The audit agent is the same kind of model as the decision agent and may share its blind spots. Only the word-for-word quote check is fully mechanical.</p>
+<p><b>Blinding by instruction.</b> Agents were told not to open the labeled files and were given only unlabeled inputs, but this wasn't technically enforced.</p>
+<p><b>Not a moderator.</b> This prototype should never make medical or content-moderation decisions on its own.</p>
+<h3>No new data collection</h3>
+<p>The project brief didn't require live data. Scraping X (Twitter) with a personal login breaks the platform's terms and puts the account at risk, and new tweets would have no hand labels to compare against. A follow-up on a new health crisis should use the official X API or an academic data agreement, then hand-label a sample before running this system on it.</p>
+</div></section>
+
+<section class="band" id="refs"><div class="wrap narrow">
+<h2>References</h2>
+<ol class="small">
+<li>Edinger, A., et al. (2023). Misinformation and public health messaging in the early stages of the mpox outbreak: Mapping the Twitter narrative with deep learning. <i>JMIR</i>. <a href="https://doi.org/10.2196/43841">doi:10.2196/43841</a></li>
+<li>Yan, X., et al. (2024). Characteristics, influence, prevention, and control measures of the mpox infodemic: Scoping review of infodemiology studies. <i>JMIR</i>. <a href="https://doi.org/10.2196/54874">doi:10.2196/54874</a></li>
+<li>Fan, L., Li, L., &amp; Hemphill, L. (2024). Toxicity on social media during the 2022 mpox public health emergency. <i>JMIR</i>. <a href="https://doi.org/10.2196/52997">doi:10.2196/52997</a></li>
+<li>Araújo, F. W. C., et al. (2024). Misinformation, disinformation, and fake news amid the new global mpox emergency. <i>Rev Panam Salud Publica</i>. <a href="https://doi.org/10.26633/RPSP.2024.113">doi:10.26633/RPSP.2024.113</a></li>
+<li>Thorne, J., et al. (2018). FEVER: a large-scale dataset for fact extraction and VERification. <i>NAACL</i>. <a href="https://doi.org/10.18653/v1/N18-1074">doi:10.18653/v1/N18-1074</a></li>
+<li>Wadden, D., et al. (2020). Fact or fiction: Verifying scientific claims. <i>EMNLP</i>. <a href="https://doi.org/10.18653/v1/2020.emnlp-main.609">doi:10.18653/v1/2020.emnlp-main.609</a></li>
+<li>Lewis, P., et al. (2020). Retrieval-augmented generation for knowledge-intensive NLP tasks. <i>NeurIPS</i>. <a href="https://doi.org/10.48550/arXiv.2005.11401">arXiv:2005.11401</a></li>
+<li>Robertson, S., &amp; Zaragoza, H. (2009). The probabilistic relevance framework: BM25 and beyond. <i>Foundations and Trends in Information Retrieval</i>. <a href="https://doi.org/10.1561/1500000019">doi:10.1561/1500000019</a></li>
+<li>Landis, J. R., &amp; Koch, G. G. (1977). The measurement of observer agreement for categorical data. <i>Biometrics</i>. <a href="https://doi.org/10.2307/2529310">doi:10.2307/2529310</a></li>
+</ol>
+<footer><p>A class research project. Hand labels come from an earlier coding exercise; agent verdicts are AI judgments, not medical advice. References checked against OpenAlex.</p></footer>
+</div></section>
+
+<script src="data.js"></script>
+<script>
+{
+const D = window.DATA, R = D.results, T = D.tweets, B = D.baseline;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = (x, d = 0) => (100 * x).toFixed(d) + '%';
+const el = id => document.getElementById(id);
+const V = {misinformation:'False', not_misinformation:'Consistent with guidance', uncertain:"Can't tell", no_claim:'No medical claim'};
+const H = {misinformation:'Misinformation', not_misinformation:'Not misinformation', excluded:'Set aside'};
+const COL = {misinformation:'var(--mis)', not_misinformation:'var(--not)', uncertain:'var(--unc)', no_claim:'var(--noc)'};
+const ORDER = ['misinformation','not_misinformation','uncertain','no_claim'];
+const byId = id => T.find(t => t.id === id);
+const SHORT = {cdc_about:'CDC “About Mpox”', cdc_causes:'CDC “How It Spreads”', cdc_symptoms:'CDC “Signs and Symptoms”', cdc_prevention:'CDC “Preventing Mpox”',
+  cdc_vaccines:'CDC vaccine page', cdc_vax_overview:'CDC vaccination overview', cdc_tecovirimat:'CDC treatment page', cdc_cladeI_outbreak:'CDC clade I outbreak page',
+  cdc_situation:'CDC situation summary', who_factsheet_2024:'WHO fact sheet', who_qa_2024:'WHO Q&A', who_pheic_2024:'WHO emergency declaration',
+  who_rename_2022:'WHO renaming notice', who_mvabn_pq_2024:'WHO vaccine approval notice', who_sitrep40_2024:'WHO situation report'};
+const pp = s => esc(s).replace(/\b([a-z0-9_]+)#\d{3}/g, (m, d) => SHORT[d] ? `the ${SHORT[d]}` : m).replace(/the the /g, 'the ');
+const seg = (n, tot, c, label, light) => `<div class="seg${light ? ' light' : ''}" style="flex:0 0 calc(${100*n/tot}% - 2px);background:${c}" title="${esc(label)}: ${n}">${100*n/tot >= 6 ? n : ''}</div>`;
+const capn = parts => `<div class="cap">${parts.map(([n, l, c]) => `<span><span class="sw" style="background:${c}"></span>${n} ${esc(l)}</span>`).join('')}</div>`;
+
+// label mix
+const fam = {};
+for (const t of T) fam[t.family] = (fam[t.family] || 0) + 1;
+const setAside = T.length - (fam.safe || 0) - (fam.harmful || 0) - (fam['potentially misleading'] || 0);
+const mix = [[fam.safe, 'safe', 'var(--not)'], [fam['potentially misleading'], 'potentially misleading', 'var(--mis2)', 1], [fam.harmful, 'harmful', 'var(--mis)'], [setAside, 'set aside (off-topic, not English, spam)', 'var(--noc)', 1]];
+el('labelmix').innerHTML = `<div class="r2"><div class="t">My hand labels<span>all ${T.length} tweets</span></div><div><div class="bar">${mix.map(([n, l, c, lt]) => seg(n, T.length, c, l, lt)).join('')}</div>${capn(mix)}</div></div>`;
+
+// walk-through
+const W = byId('1825425203436142951');
+if (W) {
+  const ev = W.evidence.slice(0, 2).map(e => `<div class="q">“${esc(e.quote)}”<span class="src">${esc(e.org)}, ${esc(e.title)} (${esc(e.date)}) · marked as ${e.stance === 'contradicts' ? 'contradicting the claim' : esc(e.stance)}</span></div>`).join('');
+  const au = W.audit || {};
+  el('walk').innerHTML = [
+    ['The tweet', 'posted ' + W.date, `<p class="tweet">${esc(W.text)}</p>`],
+    ['Step 1 · Claim reader', 'what is being claimed?', `<p style="margin:0">“${esc(W.claim)}”</p>`],
+    ['Step 2 · Evidence finder', 'what do CDC and WHO say?', ev],
+    ['Step 3 · Decision agent', 'does the claim hold up?', `<p style="margin:0"><span class="verdict v-${esc(W.decision)}">${esc(V[W.decision])}.</span> “${pp(W.explanation)}”</p>`],
+    ['Step 4 · Audit agent', 'is the reasoning sound?', `<p style="margin:0"><span class="${au.pass ? 'ok' : 'bad'}">${au.pass ? 'Passed' : 'Failed'}.</span> The quotes are real, each is read fairly, the verdict follows from them, and the reason describes them accurately.</p>`],
+    ['Compared with my label', 'from the earlier project', `<p style="margin:0">I had labeled this tweet <b>harmful</b> (“${esc(W.code)}”). The agents agree that it's misinformation, and they also show why.</p>`],
+  ].map(([a, b, c]) => `<div class="wstep"><div class="who">${esc(a)}<span>${esc(b)}</span></div><div>${c}</div></div>`).join('');
+}
+
+// finding 1: precision meters
+const pm = R.agent_prec_mis, bm = R.base_prec_mis_all, bs = R.base_prec_mis_same;
+el('prec').innerHTML = [
+  ['AI agents', `called ${pm[1]} tweets false`, pm, 'var(--mis)'],
+  ['Word program, same tweets', `called ${bs[1]} tweets false`, bs, 'var(--unc)'],
+  ['Word program, all tweets', `called ${bm[1]} tweets false`, bm, 'var(--unc)'],
+].map(([l, s, a, c]) => `<div class="r2"><div class="t">${esc(l)}<span>${esc(s)}</span></div><div><div class="meter"><i style="width:${100*a[0]/a[1]}%;background:${c}"></i></div><div class="cap" style="color:var(--ink)"><span><b>${pct(a[0]/a[1])}</b> matched my label (${a[0]} of ${a[1]})</span></div></div></div>`).join('');
+
+// finding 2: funnel
+const oa = R.outcomes_all, nC = R.n_claim, N = R.n_tweets;
+const accepted = T.filter(t => (t.decision === 'misinformation' || t.decision === 'not_misinformation') && !t.review).length;
+const st = [
+  ['After step 1', 'is there a medical claim?', [[nC, 'have a medical claim', 'var(--ui)'], [N - nC, 'no medical claim, review stops', 'var(--noc)', 1]]],
+  ['After step 3', 'the verdicts', [[oa.misinformation || 0, 'false', 'var(--mis)'], [oa.not_misinformation || 0, 'consistent with guidance', 'var(--not)'], [oa.uncertain || 0, "can't tell", 'var(--unc)'], [N - nC, 'stopped at step 1', 'var(--noc)', 1]]],
+  ['After step 4', 'who signs off', [[accepted, 'firm verdict that passed the audit', 'var(--pass)'], [R.review_queue, 'sent to a person', 'var(--fail)'], [N - accepted - R.review_queue, 'no medical claim', 'var(--noc)', 1]]],
+];
+el('funnel').innerHTML = st.map(([a, b, parts]) => { const p = parts.filter(x => x[0] > 0);
+  return `<div class="r2"><div class="t">${esc(a)}<span>${esc(b)}</span></div><div><div class="bar">${p.map(([n, l, c, lt]) => seg(n, N, c, l, lt)).join('')}</div>${capn(p)}</div></div>`; }).join('');
+
+// finding 3: by family
+el('byfam').innerHTML = [['harmful', 'Harmful'], ['potentially misleading', 'Potentially misleading'], ['safe', 'Safe']].map(([k, l]) => {
+  const c = R.by_family[k] || {}; const tot = ORDER.reduce((s, o) => s + (c[o] || 0), 0);
+  return `<div class="r2"><div class="t">I labeled: ${esc(l)}<span>${tot} tweets</span></div><div class="bar">${ORDER.filter(o => c[o]).map(o =>
+    `<div class="seg${o === 'no_claim' ? ' light' : ''}" style="flex:0 0 calc(${100*c[o]/tot}% - 2px);background:${COL[o]}" title="${V[o]}: ${c[o]} of ${tot}">${100*c[o]/tot >= 8 ? Math.round(100*c[o]/tot) + '%' : ''}</div>`).join('')}</div></div>`;
+}).join('');
+el('byfam-legend').innerHTML = '<span>Agent verdict:</span>' + ORDER.map(o => `<span><span class="sw" style="background:${COL[o]}"></span>${V[o]}</span>`).join('');
+
+// finding 4: agreement with ranges
+const lo = 0.4, hi = 1.0, X = v => 100 * (v - lo) / (hi - lo);
+const nDec = (R.outcomes_eval.misinformation || 0) + (R.outcomes_eval.not_misinformation || 0);
+el('ci').innerHTML = [
+  ['AI agents', R.agent_acc_decided, R.agent_acc_ci, `${nDec} tweets with a firm verdict`],
+  ['Word program, same tweets', R.baseline_acc_same_subset, R.baseline_acc_same_ci, `${nDec} tweets`],
+  ['Word program, all tweets', R.baseline_acc_all, R.baseline_acc_all_ci, `${R.n_eval} tweets`],
+  ['Always guessing "not misinformation"', B.majority_accuracy, null, 'for reference'],
+].map(([l, v, ci, n]) => `<div class="cirow"><div class="lab"><span>${esc(l)} <span class="mute">· ${esc(n)}</span></span><b>${pct(v)}</b></div>
+ <div class="track">${ci ? `<div class="w" style="left:${X(Math.max(lo, ci[0]))}%;width:${X(Math.min(hi, ci[1])) - X(Math.max(lo, ci[0]))}%"></div>` : ''}<div class="d" style="left:${X(v)}%"></div></div></div>`).join('');
+el('ci-axis').innerHTML = [0.4, 0.6, 0.8, 1].map(v => `<span style="left:${X(v)}%">${pct(v)}</span>`).join('');
+el('mcnemar').textContent = `Dot = agreement; line = 95% range. On the same ${nDec} tweets, the agents were right where the program was wrong ${R.mcnemar.agent_right_base_wrong} times, and the program was right where the agents were wrong ${R.mcnemar.agent_wrong_base_right} times. That difference is well within chance (p = ${R.mcnemar.p}).`;
+
+// finding 5: audit
+const abd = R.audit_by_decision || {};
+el('audtab').querySelector('tbody').innerHTML = ['misinformation', 'not_misinformation', 'uncertain'].map(k =>
+  `<tr><td><span class="sw" style="background:${COL[k]}"></span>${V[k]}</td><td class="n">${abd[k + '|pass'] || 0}</td><td class="n">${abd[k + '|fail'] || 0}</td></tr>`).join('');
+
+// disagreement cards
+const CARDS = [
+  ['1826063358384288126', 'A true fact inside a conspiracy', 'The checkable part is accurate: WHO did declare an emergency on 14 August 2024, and the disease was renamed. The harm is in the framing ("so you won’t notice", "the Matrix"). The agents checked the fact and I judged the message.'],
+  ['1823836301461696698', 'Harmful, but nothing to fact-check', 'Calling the outbreak a "scamdemic" run by "the cabal" is rhetoric, not a medical claim, so the claim reader stopped the review. This is the most common kind of disagreement: 41 of my 90 harmful tweets.'],
+  ['1828590166061072783', 'Official-sounding, but contradicted by guidance', 'I labeled this safe because it reports a news story. The agents found that CDC and WHO said vaccines were expected to protect against both strains, so they called the claim false, and the audit agreed. The evidence check surfaced a conflict that the manual label had not.'],
+  ['1825167006733099075', 'Mostly right, with one shaky detail', 'I labeled this safe because it repeats official-style information. The agents found support for contact and surface spread, but CDC said airborne spread "appears to be low", so they wouldn’t rule either way and sent it to a person.'],
+];
+el('cards').innerHTML = CARDS.map(([id, title, why]) => {
+  const t = byId(id); if (!t) return '';
+  return `<div class="card"><h4>${esc(title)}</h4><div class="tw">${esc(t.text.length > 280 ? t.text.slice(0, 277) + '…' : t.text)}</div>
+   <div class="lbls"><span>My label: <b>${esc(t.family)}</b></span><span>Agents: <b class="verdict v-${esc(t.decision)}">${esc(V[t.decision])}</b></span></div><p>${esc(why)}</p></div>`;
+}).join('');
+
+// documents
+const fmtDate = s => new Date(s + 'T12:00:00').toLocaleDateString('en-US', {year:'numeric', month:'short', day:'numeric'});
+el('doctab').querySelector('tbody').innerHTML = D.documents.map(d => `<tr><td>${esc(d.org)}</td><td><a href="${esc(d.url)}" rel="noopener">${esc(d.title)}</a></td>
+ <td class="n">${fmtDate(d.date)}<br><span class="mute small">${d.date_kind === 'snapshot' ? 'archived copy' : 'published'}</span></td><td class="n">${d.n_passages}</td><td class="n">${R.docs_cited[d.doc_id] || 0}</td></tr>`).join('');
+
+// prompts
+const PN = {'01_claim_reader':'Instructions given to the claim reader','02_evidence_finder':'Instructions given to the evidence finder','03_decision_agent':'Instructions given to the decision agent','04_audit_agent':'Instructions given to the audit agent'};
+el('prompts').innerHTML = Object.entries(D.prompts || {}).map(([k, v]) => `<details><summary>${esc(PN[k] || k)}</summary><pre>${esc(v)}</pre></details>`).join('');
+
+// explorer
+const KEY = 'mpox-reviews-v1';
+let reviews = {}; try { reviews = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(reviews)); } catch (e) {} };
+const agreeOf = t => (t.gold === 'excluded' || !['misinformation', 'not_misinformation'].includes(t.decision)) ? null : (t.gold === t.decision);
+let sel = null, shown = [];
+function filt() {
+  const q = el('q').value.trim().toLowerCase(), g = el('fg').value, d = el('fd').value, a = el('fa').value, r = el('fr').checked;
+  shown = T.filter(t => (!q || (t.text + ' ' + (t.claim || '')).toLowerCase().includes(q)) && (!g || t.gold === g) && (!d || t.decision === d)
+    && (!a || (a === 'agree' ? agreeOf(t) === true : agreeOf(t) === false)) && (!r || t.review));
+  el('count').textContent = `Showing ${shown.length} of ${T.length} tweets`;
+  el('list').innerHTML = shown.length ? shown.map(t => `<button class="row" role="option" id="r-${esc(t.id)}" data-id="${esc(t.id)}" aria-selected="${t.id === sel}">
+    <span class="t">${esc(t.text)}</span><span class="m"><span>${esc(t.date)}</span><span><span class="dot" style="background:${t.gold === 'misinformation' ? 'var(--mis)' : t.gold === 'not_misinformation' ? 'var(--not)' : 'var(--noc)'}"></span>Me: ${esc(H[t.gold])}</span>
+    <span><span class="dot" style="background:${COL[t.decision] || 'var(--noc)'}"></span>Agents: ${esc(V[t.decision] || t.decision)}</span>${reviews[t.id] ? '<span>Reviewed</span>' : ''}</span></button>`).join('')
+    : `<div class="empty">No tweets match these filters. <button class="btn" id="clear">Clear filters</button></div>`;
+  if (!shown.find(t => t.id === sel)) show(shown[0]?.id);
+}
+function show(id) {
+  sel = id; const t = byId(id);
+  document.querySelectorAll('.row').forEach(b => b.setAttribute('aria-selected', b.dataset.id === id));
+  if (!t) { el('case').innerHTML = '<div class="empty">Choose a tweet to open its case file.</div>'; return; }
+  const au = t.audit, rv = reviews[t.id] || {}, ag = agreeOf(t);
+  const chk = (k, l) => au && au[k] != null ? `<li><span class="${au[k] ? 'ok' : 'bad'}">${au[k] ? 'Pass' : 'Fail'}</span> · ${l}</li>` : '';
+  const ev = t.evidence.length ? t.evidence.map(e => `<div class="q">“${esc(e.quote)}”<span class="src">${esc(e.org)}, <a href="${esc(e.url)}" rel="noopener">${esc(e.title)}</a> (${esc(e.date)}) · ${e.stance === 'supports' ? 'supports the claim' : e.stance === 'contradicts' ? 'contradicts the claim' : 'background'}</span></div>`).join('')
+    : `<p class="mute" style="margin:0">${t.claim ? 'Nothing in the library speaks to this claim.' : 'Not reached: the review stopped at step 1.'}</p>`;
+  el('case').innerHTML = `<p class="small mute" style="margin:0">Posted ${esc(t.date)} · ${esc(t.user)}</p>
+  <div class="tweet">${esc(t.text)}</div>
+  <div class="step"><span class="k">1</span><div><h4>Claim reader</h4>${t.claim ? `<p style="margin:0">“${esc(t.claim)}”</p>` : `<p style="margin:0" class="mute">No medical claim to check. Reason given: ${esc(t.stop || '')}</p>`}</div></div>
+  <div class="step"><span class="k">2</span><div><h4>Evidence finder</h4>${ev}</div></div>
+  <div class="step"><span class="k">3</span><div><h4>Decision agent</h4>${t.claim ? `<p style="margin:0"><span class="verdict v-${esc(t.decision)}">${esc(V[t.decision])}</span></p><p style="margin:4px 0 0">${pp(t.explanation || '')}</p>` : '<p class="mute" style="margin:0">Not reached.</p>'}</div></div>
+  <div class="step"><span class="k">4</span><div><h4>Audit agent</h4>${au ? `<ul class="checks">${chk('quotes_verbatim', 'quotes appear word for word in the source')}${chk('stance_correct', 'each quote is read fairly')}${chk('label_supported', 'the verdict follows from the quotes')}${chk('explanation_faithful', 'the reason describes the quotes accurately')}</ul>${au.issue ? `<p class="small" style="margin:4px 0 0">Auditor's note: ${pp(au.issue)}</p>` : ''}` : '<p class="mute" style="margin:0">Not reached.</p>'}
+   ${t.review ? '<p class="small" style="margin:6px 0 0"><b>Sent to a person for review.</b></p>' : ''}</div></div>
+  <div class="step"><span class="k">vs</span><div><h4>My hand label and the word program</h4>
+   <p style="margin:0">My label: <b>${esc(H[t.gold])}</b> <span class="mute">(“${esc(t.code)}”)</span>${ag === null ? '' : ag ? ' · <span class="ok">agents agree</span>' : ' · <span class="bad">agents disagree</span>'}</p>
+   <p style="margin:2px 0 0">Word program: ${t.base_pred ? esc(H[t.base_pred]) : '<span class="mute">not scored (set-aside tweet)</span>'}</p></div></div>
+  <div class="step"><span class="k">✓</span><div><h4>Your review</h4>
+   <div class="radios" role="radiogroup" aria-label="Your verdict">${['misinformation', 'not_misinformation', 'uncertain'].map(v => `<label><input type="radio" name="rv" value="${v}" ${rv.label === v ? 'checked' : ''}> ${V[v]}</label>`).join('')}</div>
+   <label class="small mute" for="rvn">Note</label><textarea id="rvn" rows="2" style="width:100%">${esc(rv.note || '')}</textarea>
+   <p class="small mute" style="margin:4px 0 0" id="rvmsg">${rv.at ? 'Saved ' + esc(rv.at) : 'Saved in this browser when you choose a verdict.'}</p></div></div>`;
+}
+function record() {
+  const lab = document.querySelector('input[name=rv]:checked')?.value, note = el('rvn')?.value || '';
+  if (!lab && !note) return;
+  reviews[sel] = {label: lab || null, note, at: new Date().toLocaleString()}; save();
+  el('rvmsg').textContent = 'Saved ' + reviews[sel].at;
+}
+['q', 'fg', 'fd', 'fa', 'fr'].forEach(id => el(id).addEventListener('input', filt));
+el('list').addEventListener('click', e => { const b = e.target.closest('.row'); if (b) show(b.dataset.id);
+  if (e.target.id === 'clear') { ['q', 'fg', 'fd', 'fa'].forEach(i => el(i).value = ''); el('fr').checked = false; filt(); } });
+el('list').addEventListener('keydown', e => { if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return; e.preventDefault();
+  const i = shown.findIndex(t => t.id === sel); const n = shown[Math.max(0, Math.min(shown.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+  if (n) { show(n.id); document.getElementById('r-' + n.id)?.focus(); } });
+el('case').addEventListener('change', e => { if (e.target.name === 'rv') record(); });
+el('case').addEventListener('input', e => { if (e.target.id === 'rvn') record(); });
+el('copy').addEventListener('click', async () => {
+  const out = Object.entries(reviews).map(([id, r]) => ({id, ...r, agents: byId(id)?.decision}));
+  try { await navigator.clipboard.writeText(JSON.stringify(out, null, 1)); el('copymsg').textContent = `Copied ${out.length} reviews.`; }
+  catch (e) { el('copymsg').textContent = 'Your browser blocked copying. Try again from a normal browser window.'; }
+});
+filt();
+}
+</script>
+</body>
+</html>
